@@ -242,6 +242,13 @@ html[data-back="plain"] .card.back,.backs-pick [data-prev="plain"] .card.back{ba
 .lseat.me{border-color:var(--me);box-shadow:0 0 0 2px rgba(108,180,238,.5)}.lseat.off{opacity:.45}
 .modal .btn.gold-btn{background:var(--gold);color:var(--wood)}
 .wait-host{text-align:center;opacity:.75;margin:10px 0}
+.linkb{background:none;border:0;padding:0;color:var(--felt);font:inherit;text-decoration:underline;cursor:pointer}
+.lteam{font-size:13px;font-weight:700;opacity:.7;margin:10px 2px 2px;text-transform:uppercase;letter-spacing:.03em}
+.lseat small{font-weight:400;opacity:.7}
+#hostoff{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:29;display:flex;justify-content:center;pointer-events:none}
+#hostoff>div{background:#fbf6ea;color:var(--wood);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:420px;text-align:center}
+.btn.done{background:rgba(255,255,255,.14)!important;color:#e9f3ea!important;box-shadow:none!important;border:1.5px dashed rgba(255,255,255,.45)!important;opacity:1}
+.st-wait{background:#f6c445;color:#3a2a00}
 #netpause{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(6,20,12,.55);pointer-events:auto}
 #netpause>div{background:#fbf6ea;color:var(--wood);border-radius:18px;padding:18px 22px;text-align:center;font-size:16px;line-height:1.5;box-shadow:0 12px 30px rgba(0,0,0,.4)}
 #netpause .btn{margin-top:10px;background:var(--felt);color:#fff;max-width:none;width:100%}
@@ -949,7 +956,7 @@ function tick(){
   if(NET.role==='host')NET.publish();
   updateTimer();
   const later=(fn,ms)=>{const run=()=>{if((!$('overlay').classList.contains('hidden')&&NET.role==='local')||NET.netPaused()){timer=setTimeout(run,400);return;}fn();};timer=setTimeout(run,ms);};
-  if(G.phase==='trickDone')startTrickWait(()=>flyTrick(G.trickWinner,()=>{if(G.phase!=='trickDone'||!G.trick)return;G.lastMyDown=G.trick.plays.filter(p=>p.p===0&&p.down).flatMap(p=>p.cards);
+  if(G.phase==='trickDone')startTrickWait(()=>flyTrick(G.trickWinner,()=>{if(!G||G.phase!=='trickDone'||!G.trick)return;G.lastMyDown=G.trick.plays.filter(p=>p.p===0&&p.down).flatMap(p=>p.cards);
     const oldT=G.trumpCard,before=G.hands.reduce((a,h)=>a+h.length,0);collectTrick();sel=[];prevPlays=0;
     const ev=G.events.find(x=>x.type==='newTrump');
     if(!ev){showEvents();tick();return;}
@@ -977,7 +984,9 @@ function render(){
     const r=rel(p);el.className='seat'+(pos!=='top'?' side':'')+(G.turn===p?' turn':'')+' rel-'+r;
     const mate=G.n===4&&G.teamOf[p]===0;
     let st='';
-    if(G.turn===p)st='<span class="st st-turn">⋯ ходит</span>';
+    const ai=G.phase==='trickDone'&&NET.role!=='local'&&NET.ackInfo?NET.ackInfo():null;
+    if(ai&&ai.wait.includes(p))st='<span class="st st-wait">⏳ смотрит</span>';
+    else if(G.turn===p)st='<span class="st st-turn">⋯ ходит</span>';
     else if(t&&t.top&&t.top.p===p)st=`<span class="st st-${r}">▲ берёт</span>`;
     else if(t&&t.plays.length&&isFolded(p))st='<span class="st st-fold">✕ скинул</span>';
     else if(t&&t.plays.length&&t.leader===p)st=`<span class="st st-lead">${CROWN} ведёт</span>`;
@@ -1031,6 +1040,10 @@ function renderControls(){
   let btns='';
   if(G.turn!==0){
     if(G.phase==='trickDone'){const w=G.trickWinner;m.innerHTML=(w===0?'Взятку забираете <b>вы</b>':`Взятку забирает <b>${NAMES[w]}</b>`)+'<span class="swipe-tip">Рассмотрите стол, свои скинутые — нажмите на строку</span>';
+      const ai=NET.role!=='local'&&NET.ackInfo?NET.ackInfo():null;
+      if(ai&&ai.wait.length){const ws=ai.wait.filter(p=>p!==0).map(p=>`<b>${NAMES[p]}</b>`);if(ws.length)m.innerHTML=(w===0?'Взятка ваша':`Взятка у <b>${NAMES[w]}</b>`)+` · ещё смотрят: ${ws.join(', ')}`;}
+      if(ai&&ai.me){el.innerHTML=`<button class="btn done" disabled>✓ Вы нажали</button>${ai.wait.length?`<button class="btn ghost" data-a="hurry" ${NET.hurryK===G.dealNo+'|'+G.isSuper+'|'+G.tricks.join(',')?'disabled':''}>Поторопить</button>`:''}`;
+        if(!ai.wait.length)m.innerHTML='Все готовы…';return;}
       el.innerHTML=`<button class="btn gold" data-a="skiptrick">Пропустить · ${Math.max(0,Math.ceil(TW.left))}</button>`;return;}
     else if(['lead','lead2','respond','strengthen'].includes(G.phase))m.innerHTML=(G.isSuper&&G.eliminated===0?'Вы выбыли · ':'')+`Ходит ${NAMES[G.turn]}…`+(t&&t.top&&t.top.p===0?' · <b>ваша карта старшая</b>':'');
     else m.innerHTML='Раздача окончена';
@@ -1127,6 +1140,7 @@ function endDrag(e){if(!drag)return;const d=drag;drag=null;H.classList.remove('g
   swipe(d.id,dy<0?'up':'down');}
 H.addEventListener('pointerup',endDrag);H.addEventListener('pointercancel',endDrag);
 $('controls').addEventListener('click',e=>{
+  if(e.target.closest('button[data-a="hurry"]')){NET.hurry&&NET.hurry();return;}
   const b=e.target.closest('button');if(b&&b.dataset.a==='skiptrick'){if(NET.role!=='local'){NET.skip();return;}finishTrickWait();return;}
   if(!b||b.disabled||G.turn!==0||dealing||paused)return;
   const a=b.dataset.a,cs=selCards();
@@ -1168,7 +1182,9 @@ $('modal').addEventListener('click',e=>{
   if(a==='timer'){TT.on=!TT.on;try{localStorage.setItem('goat-timer',TT.on?'on':'off');}catch(e){}showStart(!!G);if(!TT.on)stopTimer();}
   if(a==='reset'){if(!resetArm){resetArm=true;b.textContent='Нажмите ещё раз, чтобы стереть';return;}try{localStorage.removeItem(SKEY);}catch(e){}showRating();}
   if(a==='rules')showRules();
-  if(a==='menu')showStart();
+  if(a==='menu')showStart(!!(G&&series&&NET.role==='local'&&G.phase!=='matchEnd'));
+  if(a==='quit'){openModal(`<h2>Выйти в главное меню?</h2><p>Текущая партия будет закрыта, сохранять её не будем.</p><div class="col"><button class="btn" data-a="quityes">Закончить партию</button><button class="btn alt" data-a="menu">Отмена</button></div>`);return;}
+  if(a==='quityes'){quitLocal();showStart(false);return;}
   if(a==='close')closeModal();
   if(a==='cfyes'){closeModal();sel=pending||[];pending=null;act('down',true);return;}
   if(a==='resume')resumeGame();
@@ -1212,17 +1228,22 @@ function showPhraseEditor(){const ph=myPhrases();
   <div class="plist">${ph.map((t,i)=>`<div class="pitem"><span>${esc(t)}</span><button data-a="pdel" data-i="${i}" aria-label="Удалить">✕</button></div>`).join('')}</div>
   ${ph.length<16?`<div class="padd"><input id="pnew" maxlength="30" placeholder="Новая реплика" autocomplete="off"><button class="btn" data-a="padd">Добавить</button></div>`:''}
   <div class="col">${ST.phrases?'<button class="btn alt" data-a="preset">Вернуть стандартные</button>':''}<button class="btn" data-a="settings">Назад к настройкам</button></div>`);}
-$('modal').addEventListener('input',e=>{if(e.target.id==='nick'){ST.nick=e.target.value.trim().slice(0,14);saveST();if(G){NAMES[0]=myName();render();}}});
+$('modal').addEventListener('input',e=>{if(e.target.id==='nick'){ST.nick=e.target.value.trim().slice(0,14);saveST();if(G){NAMES[0]=myName();render();}if(NET.nickChanged&&ST.nick.length>=2)NET.nickChanged();}});
 $('modal').addEventListener('keydown',e=>{if(e.target.id==='pnew'&&e.key==='Enter'){e.preventDefault();$('modal').querySelector('[data-a="padd"]').click();}});
 $('modal').addEventListener('change',e=>{if(e.target.id!=='avfile'||!e.target.files[0])return;const f=e.target.files[0],r=new FileReader();
   r.onload=()=>{const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=112;const x=c.getContext('2d'),s=Math.min(img.width,img.height);
     x.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,112,112);ST.avatar=c.toDataURL('image/jpeg',.82);saveST();showSettings();if(G)render();};img.src=r.result;};r.readAsDataURL(f);});
+function quitLocal(){clearTimeout(timer);stopTimer();stopTrickWait();TW.go=null;TW.done='';setPaused(false);trumpHold=null;
+  if(NET.role==='local')clearSave();G=null;series=null;sel=[];
+  ['seat-top','seat-left','seat-right','table','hand','controls','msg','trumpBox','deck','banks','penBox'].forEach(id=>{const e=$(id);if(e)e.innerHTML='';});
+  ['seat-top','seat-left','seat-right'].forEach(id=>{const e=$(id);if(e)e.className='seat empty';});const ma=$('meAv');if(ma)ma.innerHTML='';}
 function showStart(inGame){
-  if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>Вы за онлайн-столом.</p><div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-leave">Выйти из-за стола</button></div>`);return;}
+  if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>Вы за онлайн-столом.</p><div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
   openModal(`<div class="menu-hero">${cardHTML({s:'S',r:8})}${cardHTML({s:'H',r:7})}<div><h1>Козёл</h1><p>Партия до 24 штрафов · матч до 3 побед</p></div></div>
-  ${cur}
+  ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
+  ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="mode-grid">
     <button class="mode" data-a="m4"><b>4</b>Пара на пару</button>
     <button class="mode" data-a="m3"><b>3</b>Каждый за себя</button>
@@ -1405,6 +1426,20 @@ function netErr(e,where){const c=String((e&&(e.code||e.message))||e||'');
 const R=p=>db.ref('rooms/'+N.code+(p?'/'+p:''));
 const tgName=()=>tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user?(tg.initDataUnsafe.user.first_name||'').slice(0,14):'';
 const myNick=()=>ST.nick||tgName()||'Игрок';
+const tgId=()=>tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user?String(tg.initDataUnsafe.user.id):'';
+function saveRoom(c){lsSet('goat-room',c);try{tg&&tg.CloudStorage&&tg.CloudStorage.setItem('room',c||'');}catch(e){}}
+function cloudRoom(){return new Promise(res=>{try{if(!(tg&&tg.CloudStorage&&tg.isVersionAtLeast&&tg.isVersionAtLeast('6.9')))return res(null);let done=false;setTimeout(()=>{if(!done){done=true;res(null);}},1500);
+  tg.CloudStorage.getItem('room',(e,v)=>{if(!done){done=true;res(e?null:(v||null));}});}catch(e){res(null);}});}
+N.savedRoom=()=>lsGet('goat-room');
+// никнейм: спрашиваем при первом входе в онлайн
+N.ensureNick=cb=>{if(lsGet('goat-nick-ok')&&ST.nick){cb();return;}N.nickNext=cb;showNick(true);};
+function showNick(first){const v=ST.nick||tgName()||'';
+  openModal(`<h2>Ваш никнейм</h2><p style="font-size:14px">${first?'Под этим именем вас увидят за столом.':'Новое имя сразу увидят все за столом.'}</p>
+  <div class="set"><input id="nnick" maxlength="14" autocomplete="off" placeholder="Например, Мейрам" value="${esc(v)}"></div>
+  <p id="nickerr" style="color:#b3261e;font-size:13px;min-height:16px"></p>
+  <div class="col"><button class="btn" data-a="net-nick">Сохранить</button>${first?'<button class="btn alt" data-a="menu">Назад</button>':'<button class="btn alt" data-a="net-back">Отмена</button>'}</div>`);
+  setTimeout(()=>{const i=$('nnick');if(i){i.focus();i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();N.modalAct('net-nick');}};}},80);}
+N.nickChanged=()=>{clearTimeout(N._nkT);N._nkT=setTimeout(()=>{if(!N.code||!db)return;const i=N.seats.findIndex(s=>s&&s.uid===N.uid);if(i>=0)R('seats/'+i+'/name').set(myNick());},600);};
 
 // ---------- лобби ----------
 const CODE_ABC='ABCDEFGHJKLMNPRSTUVWXYZ23456789';
@@ -1412,19 +1447,28 @@ const newCode=()=>Array.from({length:4},()=>CODE_ABC[Math.floor(Math.random()*CO
 function inviteLink(){
   if(CFG.tgBot&&CFG.tgApp)return `https://t.me/${CFG.tgBot}/${CFG.tgApp}?startapp=${N.code}`;
   return location.origin+location.pathname+location.search+'#room-'+N.code;}
-N.openLobby=async()=>{if(!await connect())return;
+N.openLobby=async()=>{if(!await connect())return;if(!(lsGet('goat-nick-ok')&&ST.nick)){N.ensureNick(()=>N.openLobby());return;}
   const saved=lsGet('goat-room');
   openModal(`<h2>Игра с друзьями</h2><p>Создайте стол и отправьте друзьям приглашение — или введите код стола, который прислал друг.</p>
+  <p style="font-size:14px">Ваш никнейм: <b>${esc(myNick())}</b> · <button class="linkb" data-a="net-nickedit">изменить</button></p>
   <div class="col"><button class="btn" data-a="net-create">Создать стол</button></div>
   <div class="set" style="margin-top:14px"><label for="roomcode">Код стола</label><div class="padd"><input id="roomcode" maxlength="4" autocomplete="off" placeholder="Например, K7QM" style="text-transform:uppercase"><button class="btn" data-a="net-join">Войти</button></div></div>
   ${saved?`<div class="col"><button class="btn alt" data-a="net-rejoin">Вернуться за стол ${esc(saved)}</button></div>`:''}
   <div class="col"><button class="btn alt" data-a="menu">Назад</button></div>`);};
 N.modalAct=async(a,b)=>{
+  if(a==='net-nick'){const v=(($('nnick')||{}).value||'').trim().slice(0,14);if(v.length<2){$('nickerr').textContent='Минимум 2 символа';return;}
+    ST.nick=v;saveST();lsSet('goat-nick-ok','1');N.nickChanged();if(G&&NAMES)NAMES[0]=myName();
+    const nx=N.nickNext;N.nickNext=null;if(nx){nx();return;}if(N.code&&N.meta&&N.meta.status==='lobby'){renderLobby();return;}if(N.code&&G){closeModal();render();return;}N.openLobby();return;}
+  if(a==='net-nickedit'){showNick(false);return;}
+  if(a==='net-back'){if(N.code&&N.meta&&N.meta.status==='lobby')renderLobby();else if(N.code&&G)closeModal();else N.openLobby();return;}
+  if(a==='net-move'){if(N.isHost)moveGuest(+b.dataset.v);return;}
+  if(a==='net-quit'){quitAsk();return;}
+  if(a==='net-quityes'){leaveRoom(true);return;}
   if(a==='net-create'){try{await createRoom();}catch(e){console.error(e);netErr(e,'создание стола');}return;}
   if(a==='net-join'){const c=($('roomcode').value||'').trim().toUpperCase();if(c.length===4)joinRoom(c).catch(e=>netErr(e,'вход за стол'));return;}
-  if(a==='net-rejoin'){joinRoom(lsGet('goat-room')).catch(e=>netErr(e,'вход за стол'));return;}
+  if(a==='net-rejoin'){const c=lsGet('goat-room');if(!c)return;if(!await connect())return;N.ensureNick(()=>joinRoom(c).catch(e=>netErr(e,'вход за стол')));return;}
   if(a==='net-invite'){shareInvite();return;}
-  if(a==='net-mode'){if(N.isHost)R('meta').update({mode:b.dataset.v});return;}
+  if(a==='net-mode'){if(N.isHost){await R('meta').update({mode:b.dataset.v});fitSeats(+b.dataset.v[0]);}return;}
   if(a==='net-lvl'){if(N.isHost)R('meta').update({level:b.dataset.v});return;}
   if(a==='net-seat'){takeSeat(+b.dataset.v);return;}
   if(a==='net-start'){if(N.isHost)hostStart();return;}
@@ -1438,14 +1482,21 @@ async function createRoom(){
   let code;for(let i=0;i<8;i++){code=newCode();const s=await db.ref('rooms/'+code+'/meta').once('value');if(!s.exists())break;}
   N.code=code;N.isHost=true;
   await R().set({meta:{host:N.uid,mode:'4',level:ST.bots||'normal',status:'lobby',v:VERSION,t:db.now()},
-    seats:{0:{uid:N.uid,name:myNick(),online:true}}});
+    seats:{0:{uid:N.uid,name:myNick(),online:true,tg:tgId()}}});
   afterJoin();}
 async function joinRoom(code){N.code=code;
   const m=(await R('meta').once('value')).val();
   if(!m){openModal(`<h2>Стол не найден</h2><p>Проверьте код: ${esc(code)}.</p><div class="col"><button class="btn" data-a="online">Назад</button></div>`);lsSet('goat-room',null);return;}
+  if(m.status==='closed'){openModal(`<h2>Стол закрыт</h2><p>Ведущий закончил игру за столом ${esc(code)}.</p><div class="col"><button class="btn" data-a="menu">В главное меню</button></div>`);saveRoom(null);N.code=null;return;}
   N.isHost=m.host===N.uid;
   const seats=(await R('seats').once('value')).val()||{};
   let mine=Object.keys(seats).find(k=>seats[k]&&seats[k].uid===N.uid);
+  const myTg=tgId(),old=myTg&&mine===undefined?Object.keys(seats).find(k=>seats[k]&&seats[k].uid&&seats[k].tg===myTg):undefined;
+  if(old!==undefined&&m.status!=='lobby'&&+old!==0){ // тот же Telegram-аккаунт, но новый вход (очистился кэш, другое устройство) — просим ведущего вернуть место
+    openModal(`<h2>Возвращаемся за стол…</h2><p>Ждём подтверждения от ведущего.</p>`);sendAct('reclaim');
+    const ok=await new Promise(res=>{const ref=R('seats/'+old);const f=ref.on('value',s=>{const v=s.val();if(v&&v.uid===N.uid){ref.off('value',f);res(true);}});setTimeout(()=>{ref.off('value',f);res(false);},10000);});
+    if(!ok){openModal(`<h2>Не получилось вернуться</h2><p>Ведущий не ответил. Проверьте, что он в игре, и попробуйте ещё раз.</p><div class="col"><button class="btn" data-a="net-rejoin">Ещё раз</button><button class="btn alt" data-a="menu">В главное меню</button></div>`);return;}
+    afterJoin();return;}
   if(mine===undefined){
     if(m.status!=='lobby'){ // игра уже идёт: можно занять место ушедшего (его сейчас ведёт бот)
       const free=Object.keys(seats).find(k=>seats[k]&&seats[k].bot===false&&seats[k].online===false&&!seats[k].uid);
@@ -1453,40 +1504,69 @@ async function joinRoom(code){N.code=code;
       mine=free;}
     else for(let i=1;i<4;i++){if(!seats[i]||!seats[i].uid){mine=i;break;}}
     if(mine===undefined){openModal(`<h2>Стол заполнен</h2><div class="col"><button class="btn" data-a="menu">Назад</button></div>`);return;}
-    const r=await R('seats/'+mine).transaction(cur=>cur&&cur.uid&&cur.uid!==N.uid?undefined:{uid:N.uid,name:myNick(),online:true,bot:false});
+    const r=await R('seats/'+mine).transaction(cur=>cur&&cur.uid&&cur.uid!==N.uid?undefined:{uid:N.uid,name:myNick(),online:true,bot:false,tg:tgId()});
     if(!r.committed){joinRoom(code);return;}
   }
   afterJoin();}
 async function takeSeat(i){if(!N.meta||N.meta.status!=='lobby'||i===0)return;
   const me=N.seats.findIndex(s=>s&&s.uid===N.uid);if(me<=0)return;
-  const r=await R('seats/'+i).transaction(cur=>cur&&cur.uid?undefined:{uid:N.uid,name:myNick(),online:true,bot:false});
-  if(r.committed)R('seats/'+me).remove();}
+  const r=await R('seats/'+i).transaction(cur=>cur&&cur.uid?undefined:{uid:N.uid,name:myNick(),online:true,bot:false,tg:tgId()});
+  if(r.committed)await R('seats/'+me).remove();}
+async function moveGuest(i){ // ведущий пересаживает гостя на следующее свободное место
+  const n=+(N.meta.mode||'4')[0],s=N.seats[i];if(!s||!s.uid||i===0)return;
+  for(let k=1;k<n;k++){const j=(i-1+k)%(n-1)+1;if(j===i)continue;const t=N.seats[j];if(t&&t.uid)continue;
+    await R('seats/'+j).set(Object.assign({},s));await R('seats/'+i).remove();return;}
+  showToast('Нет свободного места',null,1500);}
+async function fitSeats(n){ // смена режима: гостей с «лишних» мест сажаем на свободные
+  for(let i=n;i<4;i++){const s=N.seats[i];if(!s||!s.uid)continue;
+    let j=-1;for(let k=1;k<n;k++){const t=N.seats[k];if(!(t&&t.uid)){j=k;break;}}
+    if(j<0)continue;await R('seats/'+j).set(Object.assign({},s));await R('seats/'+i).remove();N.seats[j]=s;N.seats[i]=null;}}
 function afterJoin(){
-  lsSet('goat-room',N.code);
+  saveRoom(N.code);N.mySeat=-1;
   R('meta').on('value',s=>{N.meta=s.val();if(!N.meta)return;N.isHost=N.meta.host===N.uid;onRoom();});
   R('seats').on('value',s=>{const v=s.val()||{};N.seats=[0,1,2,3].map(i=>v[i]||null);onRoom();});
   R('chat').on('child_added',s=>{const m=s.val();if(!m||m.uid===N.uid||db.now()-m.t>15000)return;showChat(m);});
-  const me=()=>N.seats.findIndex(x=>x&&x.uid===N.uid);
-  setTimeout(()=>{const i=me();if(i>=0){R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}},300);
+
   if(N.isHost){R('act').on('child_added',s=>{const a=s.val();s.key&&R('act/'+s.key).remove();hostAction(a);});}
-  db.ref('rooms/'+N.code+'/views/'+N.uid).on('value',s=>{const v=s.val();if(v&&!N.isHost)onView(JSON.parse(v));});
+  N.viewRef=db.ref('rooms/'+N.code+'/views/'+N.uid);N.viewRef.on('value',s=>{const v=s.val();if(v&&!N.isHost&&N.code)onView(JSON.parse(v));});
   if(N.isHost){restoreHost();}
 }
+function presence(){const i=N.seats.findIndex(x=>x&&x.uid===N.uid);if(i===N.mySeat)return;
+  if(N.mySeat>=0)try{R('seats/'+N.mySeat+'/online').onDisconnect().cancel();}catch(e){}
+  N.mySeat=i;if(i>=0){if(N.seats[i].online!==true)R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}}
+function hostOffBanner(){let el=$('hostoff');const on=!N.isHost&&N.code&&N.meta&&N.meta.status==='play'&&N.seats[0]&&N.seats[0].online===false;
+  if(!on){if(el)el.remove();return;}
+  if(!el){el=document.createElement('div');el.id='hostoff';document.body.appendChild(el);}
+  el.innerHTML=`<div><b>Ведущий не в сети</b><br>${esc(N.seats[0].name||'Ведущий')} вылетел из игры. Ждём, когда он вернётся — игра продолжится с того же места.</div>`;}
 function onRoom(){if(!N.meta)return;
+  if(N.meta.status==='closed'&&!N.isHost){const c=N.code;cleanup();saveRoom(null);openModal(`<h2>Стол закрыт</h2><p>Ведущий закончил игру за столом ${esc(c||'')}.</p><div class="col"><button class="btn" data-a="menu">В главное меню</button></div>`);return;}
+  presence();hostOffBanner();
   if(N.meta.status==='lobby')renderLobby();
   if(N.isHost&&N.role==='host')hostSeatsChanged();}
 function renderLobby(){
+  if(N.nickNext||($('nnick')&&!$('overlay').classList.contains('hidden')))return; // не мешаем вводу ника
   const mode=N.meta.mode||'4',n=+mode[0],me=N.seats.findIndex(s=>s&&s.uid===N.uid);
-  const names={'4':'Пара на пару','3':'Каждый за себя','2':'Один на один','2d':'Дуэль'};
-  const seatRow=i=>{const s=N.seats[i];const used=i<n;const team=n===4?(i%2===0?'мы':'они'):'';
-    return `<div class="lseat${used?'':' off'}${i===me?' me':''}"><b>${i+1}</b><span>${s&&s.uid?esc(s.name)+(i===0?' · ведущий':'')+(s.online===false?' · не в сети':''):used?'<i>свободно — сядет бот</i>':'<i>не участвует</i>'}</span>${team&&used?`<small>${team}</small>`:''}
-      ${used&&!(s&&s.uid)&&me>0&&N.meta.status==='lobby'?`<button class="chip2" data-a="net-seat" data-v="${i}">Сесть</button>`:''}</div>`;};
+  const names={'4':'Пара на пару','3':'Каждый за себя','2':'Один на один','2d':'Дуэль · супер-игра'};
+  const seatRow=i=>{const s=N.seats[i];const taken=s&&s.uid;
+    const who=taken?esc(s.name)+(i===me?' <small>(вы)</small>':'')+(i===0?' <small>· ведущий</small>':'')+(s.online===false?' <small>· не в сети</small>':''):'<i>свободно — сядет бот</i>';
+    let btn='';
+    if(N.meta.status==='lobby'){
+      if(!taken&&me>0)btn=`<button class="chip2 on" data-a="net-seat" data-v="${i}">Сесть сюда</button>`;
+      else if(taken&&i>0&&N.isHost&&n>2)btn=`<button class="chip2" data-a="net-move" data-v="${i}">Пересадить</button>`;}
+    return `<div class="lseat${i===me?' me':''}"><b>${i+1}</b><span>${who}</span>${btn}</div>`;};
+  let seatsHTML;
+  if(n===4)seatsHTML=`<div class="lteam">Пара 1 — ведущий и его партнёр</div>${[0,2].map(seatRow).join('')}<div class="lteam">Пара 2 — соперники</div>${[1,3].map(seatRow).join('')}`;
+  else seatsHTML=`<div class="lteam">${n===3?'Каждый играет сам за себя':'Один против одного'}</div>${[...Array(n).keys()].map(seatRow).join('')}`;
   const humans=N.seats.slice(0,n).filter(s=>s&&s.uid).length;
+  const extra=N.seats.slice(n).filter(s=>s&&s.uid).length;
   openModal(`<h2>Стол ${esc(N.code)}</h2>
-  <p style="font-size:14px">Отправьте друзьям приглашение. ${n===4?'Места 1 и 3 — одна пара, 2 и 4 — другая.':''}</p>
+  ${N.isHost?`<div class="set"><label>Режим игры</label>${chipsN('net-mode',names,mode)}</div>`:`<p style="font-size:15px">Режим: <b>${names[mode]}</b> <small>(выбирает ведущий)</small></p>`}
+  <div class="lseats">${seatsHTML}</div>
+  ${n===4&&me>0&&me!==2&&N.meta.status==='lobby'?'<p style="font-size:13px;opacity:.8">Хотите играть в паре с ведущим — нажмите «Сесть сюда» на месте 3.</p>':''}
+  ${extra?'<p style="font-size:13px;color:#b3261e">Не всем хватило мест в этом режиме.</p>':''}
+  <p style="font-size:14px">Ваш никнейм: <b>${esc(myNick())}</b> · <button class="linkb" data-a="net-nickedit">изменить</button></p>
   <div class="col"><button class="btn" data-a="net-invite">Пригласить друзей</button></div>
-  <div class="lseats">${[0,1,2,3].map(seatRow).join('')}</div>
-  ${N.isHost?`<div class="set"><label>Режим</label>${chipsN('net-mode',names,mode)}</div><div class="set"><label>Боты на свободных местах</label>${chipsN('net-lvl',BOTLV,N.meta.level||'normal')}</div>
+  ${N.isHost?`<div class="set"><label>Боты на свободных местах</label>${chipsN('net-lvl',BOTLV,N.meta.level||'normal')}</div>
     <div class="col"><button class="btn gold-btn" data-a="net-start">Начать игру · ${humans} ${plural(humans,'игрок','игрока','игроков')}${n-humans>0?' + '+(n-humans)+' '+plural(n-humans,'бот','бота','ботов'):''}</button></div>`
    :`<p class="wait-host">Ждём, когда ведущий начнёт игру…</p>`}
   <div class="col"><button class="btn alt" data-a="net-leave">Выйти из-за стола</button></div>`);}
@@ -1495,11 +1575,21 @@ function shareInvite(){const link=inviteLink(),text=`Садись за стол 
   if(tg){tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));return;}
   try{navigator.clipboard.writeText(text+'\n'+link).then(()=>showToast('Ссылка скопирована — отправьте её друзьям',null,2200));}
   catch(e){showToast('Код стола: '+N.code,null,3000);}}
-async function leaveRoom(){const i=N.seats.findIndex(s=>s&&s.uid===N.uid);
-  if(N.meta&&N.meta.status==='lobby'){if(N.isHost)await R().remove();else if(i>0)await R('seats/'+i).remove();}
-  else if(i>=0)await R('seats/'+i+'/online').set(false);
-  lsSet('goat-room',null);try{R('meta').off();R('seats').off();R('chat').off();R('act').off();}catch(e){}
-  N.role='local';N.code=null;G=null;closeModal();showStart(false);}
+function cleanup(){try{R('meta').off();R('seats').off();R('chat').off();R('act').off();if(N.viewRef)N.viewRef.off();}catch(e){}
+  if(N.mySeat>=0)try{R('seats/'+N.mySeat+'/online').onDisconnect().cancel();}catch(e){}
+  N.mySeat=-1;N.viewRef=null;N.queue.length=0;N.busy=false;Object.values(N.offTimers||{}).forEach(t=>t&&clearTimeout(t));N.offTimers={};N.botSeat={};
+  if(N.wait){clearTimeout(N.wait.t);N.wait=null;}const h=$('hostoff');if(h)h.remove();const p=$('netpause');if(p)p.remove();
+  N.role='local';N.code=null;N.meta=null;N.isHost=false;N.seats=[null,null,null,null];quitLocal();}
+function quitAsk(){const host=N.isHost&&N.meta&&N.meta.status==='play';
+  openModal(`<h2>Выйти в главное меню?</h2><p>${host?'Вы ведущий: если выйти, <b>игра закончится у всех</b> за столом.':'Ваше место займёт бот. Вернуться можно в любой момент: в главном меню будет кнопка «Вернуться за стол».'}</p>
+  <div class="col"><button class="btn" data-a="net-quityes">${host?'Закончить игру для всех':'Выйти'}</button><button class="btn alt" data-a="close">Остаться</button></div>`);}
+async function leaveRoom(quit){const i=N.seats.findIndex(s=>s&&s.uid===N.uid);
+  try{
+    if(N.meta&&N.meta.status==='lobby'){if(N.isHost)await R().remove();else if(i>0)await R('seats/'+i).remove();saveRoom(null);}
+    else if(N.isHost){await R('meta').update({status:'closed'});saveRoom(null);}
+    else if(i>=0)await R('seats/'+i+'/online').set(false); // место остаётся за игроком — можно вернуться
+  }catch(e){}
+  cleanup();closeModal();showStart(false);}
 
 // ---------- реплики ----------
 N.chat=text=>{if(!N.code)return;R('chat').push({uid:N.uid,text:String(text).slice(0,30),t:db.now()});};
@@ -1519,6 +1609,7 @@ function hostStart(){
   startMatch(mode);}
 function hostSeatsChanged(){ // кто-то отвалился или вернулся
   if(!G)return;for(let p=1;p<G.n;p++){const s=N.seats[p];if(!s||!s.uid)continue;
+    if(s.name&&NAMES[p]!==esc(s.name)){NAMES[p]=esc(s.name);if(series&&series.bots)series.bots[p-1]=NAMES[p];render();}
     if(s.online===false&&!N.botSeat[p]&&!N.offTimers[p])N.offTimers[p]=setTimeout(()=>{N.offTimers[p]=null;const c=N.seats[p];if(c&&c.online===false){N.botSeat[p]=true;showToast(`${esc(c.name)} не в сети — за него пока играет бот`,null,2500);if(G.turn===p)tick();}},20000);
     if(s.online!==false){if(N.offTimers[p]){clearTimeout(N.offTimers[p]);N.offTimers[p]=null;}if(N.botSeat[p]){N.botSeat[p]=false;showToast(`${esc(s.name)} вернулся за стол`,null,2000);}}}
   hostPublishSoon();}
@@ -1532,6 +1623,8 @@ function hostAuto(p){const t=G.trick;
   else if(G.phase==='strengthen')doDecline();
   tick();}
 function hostAction(a){if(!a||!G||N.role!=='host')return;
+  if(a.type==='reclaim'){const tgS=a.tg;const k=tgS?N.seats.findIndex((s,i)=>i>0&&s&&s.uid&&s.uid!==a.uid&&s.tg===tgS):-1;
+    if(k>0)R('seats/'+k).update({uid:a.uid,online:true});return;}
   const p=N.seats.findIndex(s=>s&&s.uid===a.uid);if(p<=0)return;
   if(a.type==='skip'){N.acks.add(p);hostCheckAcks();return;}
   if(a.type==='pause'){hostPause(p);return;}
@@ -1546,8 +1639,14 @@ function hostAction(a){if(!a||!G||N.role!=='host')return;
   else if(a.type==='give'&&G.phase==='strengthen'){doDecline();ok=true;}
   if(ok){if(N.wait){clearTimeout(N.wait.t);N.wait=null;}tick();}else hostPublishSoon();}
 function hostCheckAcks(){if(!TW.go)return;const need=[];for(let p=0;p<G.n;p++)if(N.isHuman(p)||p===0)need.push(p);
-  hostPublishSoon();if(need.every(p=>N.acks.has(p)))finishTrickWait();}
-N.skip=()=>{if(N.role==='host'){N.acks.add(0);renderControls();hostCheckAcks();}else{sendAct('skip');finishTrickWait();$('msg').innerHTML='Ждём остальных…';}};
+  hostPublishSoon();if(need.every(p=>N.acks.has(p)))finishTrickWait();else render();}
+const ackKey=()=>G?G.dealNo+'|'+G.isSuper+'|'+G.tricks.join(','):'';
+N.skip=()=>{if(N.role==='host'){N.acks.add(0);hostCheckAcks();}else{sendAct('skip');N.myAck=ackKey();TW.done=TW.key;TW.go=null;stopTrickWait();render();}};
+N.ackInfo=()=>{if(!G||G.phase!=='trickDone')return null;
+  if(N.role==='host'){const hum=[];for(let p=0;p<G.n;p++)if(p===0||N.isHuman(p))hum.push(p);return {me:N.acks.has(0),wait:hum.filter(p=>!N.acks.has(p))};}
+  const acks=G.acks||[],me=acks.includes(0)||N.myAck===ackKey();const hum=G.hum||[];
+  return {me,wait:hum.map((h,p)=>h&&!acks.includes(p)&&!(p===0&&me)?p:-1).filter(p=>p>=0)};};
+N.hurry=()=>{const k=ackKey();if(N.hurryK===k)return;N.hurryK=k;const t=['Давай быстрее!','Нажимай «Пропустить»!','Ждём тебя!'][Math.floor(Math.random()*3)];say(0,t);N.chat(t);render();};
 function hostPause(p){const k=G.dealNo+(G.isSuper?'s':'');N.pauseUsed[k]=N.pauseUsed[k]||{};
   if(N.pauseUsed[k][p]||G.netPause)return;N.pauseUsed[k][p]=true;G.netPause={p,until:db.now()+90000};hostPublishSoon();
   setTimeout(()=>{if(G&&G.netPause&&G.netPause.p===p){G.netPause=null;hostPublishSoon();tick();}},90000);}
@@ -1575,7 +1674,7 @@ function makeView(s){const n=G.n,Rt=p=>(p==null||p<0)?p:((p-s+n)%n);
     top:t.top?{p:Rt(t.top.p),cards:t.top.cards}:null,folded:t.folded?[...t.folded].map(Rt):[]}:null;
   v.trumpEv=G.trumpEv?Object.assign({},G.trumpEv,{p:Rt(G.trumpEv.p)}):null;
   v.names=bySeat(NAMES.map((x,i)=>i===0?esc((N.seats[0]&&N.seats[0].name)||'Ведущий'):x));v.series={mode:series.mode,wins:byTeam(series.wins)};
-  v.acks=[...N.acks].map(Rt);v.tw=TW.go?Math.max(0,Math.ceil(TW.left)):0;v.off=bySeat(N.seats.slice(0,n).map((x,p)=>!!(x&&x.uid&&(x.online===false||N.botSeat[p]))));
+  v.acks=[...N.acks].map(Rt);v.hum=bySeat([...Array(n).keys()].map(p=>p===0||N.isHuman(p)));v.tw=TW.go?Math.max(0,Math.ceil(TW.left)):0;v.off=bySeat(N.seats.slice(0,n).map((x,p)=>!!(x&&x.uid&&(x.online===false||N.botSeat[p]))));
   v.netPause=G.netPause?{p:Rt(G.netPause.p),until:G.netPause.until}:null;
   v.matchId=N.matchId;v.v=VERSION;
   return v;}
@@ -1600,7 +1699,7 @@ function resumeAfterLoad(){const t=G.trick;if(t&&t.top){const ids=t.top.cards.ma
 
 N.restart=()=>{N.matchId=null;series=null;hostStart();};
 // ---------- ИГРОК ----------
-function sendAct(type,ids){if(!N.code)return;R('act').push({uid:N.uid,type,ids:ids||[],t:db.now()});}
+function sendAct(type,ids){if(!N.code)return;R('act').push({uid:N.uid,type,ids:ids||[],tg:tgId(),t:db.now()});}
 N.send=(a,ids)=>{sendAct(a,ids);$('msg').innerHTML='Ход отправлен…';};
 N.waitHost=()=>{showToast('Ждём ведущего…',null,1500);};
 function hydrate(v){v.seen=new Set(v.seen||[]);if(v.trick){v.trick.folded=new Set(v.trick.folded||[]);const t=v.trick;
@@ -1629,8 +1728,7 @@ let resKey='';
 N.clientTick=()=>{if(!G)return;
   const end=['dealEnd','matchEnd','superStart','superReplay'].includes(G.phase);
   if(end)pensHeld=true;render();updateTimer();showNetPause();
-  if(G.phase==='trickDone'){if(!G.acks.includes(0))startTrickWait(()=>{});
-    if(G.acks.includes(0)){stopTrickWait();$('controls').innerHTML='';$('msg').innerHTML=`Ждём остальных… ${G.acks.length}/${G.names.filter((x,i)=>!G.off[i]).length}`;}}
+  if(G.phase==='trickDone'){const ai=N.ackInfo();if(ai&&!ai.me)startTrickWait(()=>{});else stopTrickWait();renderControls();}
   else stopTrickWait();
   const rk=G.dealNo+'|'+G.phase+'|'+G.isSuper+'|'+N.viewMatch;
   if(end&&resKey!==rk){resKey=rk;setTimeout(()=>{if(G&&resKey===rk&&G.lastDeal&&['dealEnd','matchEnd','superStart','superReplay'].includes(G.phase))showDealResult();},600);}};
@@ -1648,8 +1746,13 @@ const _hostTickPause=setInterval(()=>{if(N.role==='host'&&G){showNetPause();}},1
 async function autoJoin(){
   const sp=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||(location.hash.match(/^#room-([A-Z0-9]{4})$/)||[])[1];
   const code=sp&&String(sp).toUpperCase().slice(0,4);
-  if(code){if(await connect())joinRoom(code);return;}
-  const saved=lsGet('goat-room');if(saved&&N.avail){if(await connect()){const m=(await db.ref('rooms/'+saved+'/meta').once('value')).val();if(m&&m.status==='play')joinRoom(saved);}}}
+  if(code){if(await connect())N.ensureNick(()=>joinRoom(code).catch(e=>netErr(e,'вход за стол')));return;}
+  let saved=lsGet('goat-room');if(!saved&&N.avail)saved=await cloudRoom();
+  if(saved&&N.avail){if(await connect()){try{const m=(await db.ref('rooms/'+saved+'/meta').once('value')).val();
+    if(!m||m.status==='closed'){saveRoom(null);if(!G&&!N.code)showStart(false);return;}
+    lsSet('goat-room',saved);
+    if(m.status==='play'&&!N.code)N.ensureNick(()=>joinRoom(saved).catch(e=>netErr(e,'вход за стол')));
+    else if(!G&&!N.code&&$('modal').querySelector('.menu-hero'))showStart(false);}catch(e){}}}}
 if(N.avail)setTimeout(autoJoin,50);
 return N;})();
 
