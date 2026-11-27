@@ -1394,7 +1394,14 @@ function fireDB(){
 }
 async function connect(){if(db)return true;
   try{db=/[?&]mock/.test(location.search)?mockDB():fireDB();N.uid=await db.uid();return true;}
-  catch(e){console.error(e);openModal(`<h2>Нет связи</h2><p>Не удалось подключиться к серверу игры. Проверьте интернет и попробуйте ещё раз.</p><div class="col"><button class="btn" data-a="menu">Назад</button></div>`);return false;}}
+  catch(e){console.error(e);db=null;netErr(e,'вход');return false;}}
+function netErr(e,where){const c=String((e&&(e.code||e.message))||e||'');
+  const hint=/admin-restricted|operation-not-allowed/.test(c)?'В Firebase не включён анонимный вход: Authentication → Sign-in method → Anonymous → Enable.'
+    :/PERMISSION_DENIED|permission/i.test(c)?'База отклонила запрос: не опубликованы правила. Realtime Database → Rules → вставить database.rules.json → Publish.'
+    :/unauthorized-domain|domain/i.test(c)?'Домен не разрешён: Authentication → Settings → Authorized domains → добавить turakbayev85.github.io.'
+    :/api-key|invalid/i.test(c)?'Неверные настройки Firebase в config.js.'
+    :'Проверьте интернет и настройки Firebase.';
+  openModal(`<h2>Ошибка сервера</h2><p>${esc(hint)}</p><p style="font-size:12px;opacity:.7;word-break:break-all">${esc(where+': '+c)}</p><div class="col"><button class="btn" data-a="menu">Назад</button></div>`);}
 const R=p=>db.ref('rooms/'+N.code+(p?'/'+p:''));
 const tgName=()=>tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user?(tg.initDataUnsafe.user.first_name||'').slice(0,14):'';
 const myNick=()=>ST.nick||tgName()||'Игрок';
@@ -1413,9 +1420,9 @@ N.openLobby=async()=>{if(!await connect())return;
   ${saved?`<div class="col"><button class="btn alt" data-a="net-rejoin">Вернуться за стол ${esc(saved)}</button></div>`:''}
   <div class="col"><button class="btn alt" data-a="menu">Назад</button></div>`);};
 N.modalAct=async(a,b)=>{
-  if(a==='net-create'){await createRoom();return;}
-  if(a==='net-join'){const c=($('roomcode').value||'').trim().toUpperCase();if(c.length===4)joinRoom(c);return;}
-  if(a==='net-rejoin'){joinRoom(lsGet('goat-room'));return;}
+  if(a==='net-create'){try{await createRoom();}catch(e){console.error(e);netErr(e,'создание стола');}return;}
+  if(a==='net-join'){const c=($('roomcode').value||'').trim().toUpperCase();if(c.length===4)joinRoom(c).catch(e=>netErr(e,'вход за стол'));return;}
+  if(a==='net-rejoin'){joinRoom(lsGet('goat-room')).catch(e=>netErr(e,'вход за стол'));return;}
   if(a==='net-invite'){shareInvite();return;}
   if(a==='net-mode'){if(N.isHost)R('meta').update({mode:b.dataset.v});return;}
   if(a==='net-lvl'){if(N.isHost)R('meta').update({level:b.dataset.v});return;}
