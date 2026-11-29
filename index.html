@@ -509,6 +509,21 @@ header{background:linear-gradient(180deg,var(--rim1),var(--rim2))!important;bord
 
 /* всё, что лежит на столе (пачки сброса и т.п.), держим внутри поля — окна меню всегда сверху */
 #board{isolation:isolate}
+
+/* множитель штрафов: всегда заметный, мерцает всю раздачу */
+.chip.xmult{background:linear-gradient(180deg,#ff6a4d,#c81e1e);color:#fff;box-shadow:0 0 0 1.5px #ffd27a,0 0 10px rgba(255,80,40,.8);font-size:11.5px;padding:1px 7px;animation:xmult 1.1s ease-in-out infinite alternate}
+@keyframes xmult{from{box-shadow:0 0 0 1.5px #ffd27a,0 0 4px rgba(255,80,40,.5);filter:brightness(1)}to{box-shadow:0 0 0 1.5px #ffd27a,0 0 16px rgba(255,120,40,1);filter:brightness(1.25)}}
+#penBox.flash{animation:penflash .5s ease-in-out 4}
+@keyframes penflash{50%{transform:scale(1.15);filter:drop-shadow(0 0 10px #ff8a3d)}}
+#multPop{position:fixed;left:50%;top:20%;z-index:46;transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;text-align:center;padding:16px 26px;border-radius:20px;
+  background:radial-gradient(circle at 50% 30%,#ff7a4d,#b3121c);box-shadow:0 0 0 3px #ffd27a,0 0 40px rgba(255,90,40,.9),0 14px 40px rgba(0,0,0,.6);color:#fff}
+#multPop.on{animation:multpop 2.6s cubic-bezier(.2,1.4,.4,1) forwards}
+#multPop .mp-x{white-space:nowrap;font:800 34px Unbounded,Manrope,sans-serif;letter-spacing:.01em;text-shadow:0 3px 0 rgba(0,0,0,.25)}
+#multPop .mp-s{white-space:nowrap;font-size:14px;font-weight:700;margin-top:4px;opacity:.95}
+@keyframes multpop{0%{opacity:0;transform:translate(-50%,-50%) scale(.4)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}20%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-62%) scale(.9)}}
+@media (prefers-reduced-motion:reduce){.chip.xmult{animation:none}#multPop.on{animation-duration:.01s}}
+
+.chip.std{background:rgba(255,255,255,.16);color:#f3e7c8;box-shadow:inset 0 0 0 1px rgba(243,213,138,.45);font-weight:700}
 </style>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -604,10 +619,14 @@ function validLead(cards){const t=G.trick;if(!cards.length||cards.length>t.maxN)
   return cards.every(c=>c.s===cards[0].s)||cards.every(c=>c.r===cards[0].r);}
 
 function other(p){return G.active.find(x=>x!==p);}
-function isSignal(cards){return cards.length===1&&!isTrump(cards[0])&&cards[0].r>=7;}
+// сигнал партнёру «дальше усилю, корми»: одна карта — туз или десятка любой масти либо некозырный король;
+// две некозырные карты, среди которых туз или десятка (например, 10 и валет) — тоже «буду крутить»; три и больше — уже комбинация
+// двумя картами — только с полной рукой (6 карт): под конец раздачи заход двумя часто значит «больше ходить нечем»
+function isSignal(cards,handBefore){const c=cards[0];if(cards.length===1)return c.r>=7||c.r===6&&!isTrump(c);
+  return cards.length===2&&(handBefore===undefined||handBefore>=6)&&cards.every(x=>!isTrump(x))&&cards.some(x=>x.r>=7);}
 function doLead(p,cards,intent){const t=G.trick;
   if(chain()){t.N=cards.length;removeCards(p,cards);t.plays.push({p,cards,down:false,lead:true,circle:1});t.top={p,cards};
-    cards.forEach(c=>G.seen.add(c.id));G.turn=other(p);G.phase='respond';return;}t.N=cards.length;const obs=isSignal(cards)&&G.hands[p].length>cards.length;t.sigObs=obs?p:-1;t.signal=(intent===undefined?obs:intent&&obs)?p:-1;removeCards(p,cards);
+    cards.forEach(c=>G.seen.add(c.id));G.turn=other(p);G.phase='respond';return;}t.N=cards.length;const obs=isSignal(cards,G.hands[p].length)&&G.hands[p].length>cards.length;t.sigObs=obs?p:-1;t.signal=(intent===undefined?obs:intent&&obs)?p:-1;removeCards(p,cards);
   t.plays.push({p,cards,down:false,circle:1});t.top={p,cards};cards.forEach(c=>G.seen.add(c.id));t.idx=1;advance();}
 function isFolded(p){const t=G.trick;return !!(t&&t.folded&&t.folded.has(p));}
 function doRespond(p,cards,down){const t=G.trick;
@@ -696,6 +715,12 @@ function cheapest(sets){let b=null,bc=1e9;for(const s of sets){const c=setCost(s
 
 function canSignal(p,c){if(chain()||isTrump(c)||c.r<7||G.n<3)return false;const h=G.hands[p];if(h.length<2)return false;
   return h.some(x=>isTrump(x)&&x.r>=7&&isSure(x,p));} // есть козырь, который никто не перебьёт (туз, или 10 при вышедшем тузе)
+// «Прокрутка»: сильная пара козырей (туз + 10/К/Д/В) — заходим двумя некозырными картами (одна из них туз/10),
+// чтобы партнёр перебил и мы на втором круге забрали 16 карт козырями, пока козырь не сменился
+function strongTrumpPair(p){const tr=G.hands[p].filter(isTrump);return tr.some(c=>c.r===8)&&tr.filter(c=>c.r>=3).length>=2;}
+function spinLead(p){if(chain()||G.n!==4)return null;const h=G.hands[p];if(h.length<6||!strongTrumpPair(p))return null; // прокрутка — с полной рукой
+  const nt=h.filter(c=>!isTrump(c)).sort((a,b)=>b.r-a.r);const big=nt.find(c=>c.r>=7);if(!big)return null;
+  const rest=nt.filter(c=>c!==big).sort((a,b)=>(a.s===big.s?0:1)-(b.s===big.s?0:1)||a.r-b.r);return rest.length?[big,rest[0]]:null;}
 // характер бота: balanced (ровный), cautious (осторожный), aggressive (рисковый), feeder (кормилец), combo (комбинатор)
 function tr(p){return (G.traits&&G.traits[p])||'balanced';}
 const MULTI_BONUS={balanced:.8,cautious:.4,aggressive:1.3,feeder:.8,combo:4};
@@ -727,7 +752,10 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
   const sigP=G.teamOf[t.leader]===G.teamOf[p]?t.signal:t.sigObs;const sig=!chain()&&sigP>=0?sigP:-1;
   const sigMine=sig>=0&&G.teamOf[sig]===G.teamOf[p],sigTheirs=sig>=0&&!sigMine;
   // Сигнал партнёра (ход некозырным тузом/десяткой): он закроет взятку козырем — кормим очками
-  if(sigMine&&p!==sig)return {cards:feed(hand,N),down:true};
+  if(sigMine&&p!==sig){
+    if(lvl(p)==='hard'&&top.p===sig&&t.circle===1&&G.hands[sig].length>=N&&!isFolded(p)){ // соперники нарочно не бьют — перебиваем сами, даём партнёру второй круг
+      const sets=beatingSets(hand,top.cards);if(sets.length)return {cards:cheapest(sets),down:false};}
+    return {cards:feed(hand,N),down:true};}
   if(G.teamOf[top.p]===G.teamOf[p]){
     const rest=t.actors.slice(t.idx+1).filter(a=>G.teamOf[a]!==G.teamOf[p]);
     const safe=!sigTheirs&&(tr(p)==='feeder'&&top.cards.every(c=>isTrump(c)||c.r>=7)||(rest.length===0&&G.teamOf[t.leader]===G.teamOf[p])||top.cards.every(c=>isSure(c,p)));
@@ -785,9 +813,12 @@ function mcChoose(p,cands,apply){if(cands.length<2)return cands[0];
   G=real;let bi=0,bv=-1e9;cands.forEach((c,i)=>{const v=cnt[i]?tot[i]/cnt[i]:-1e9;if(v>bv){bv=v;bi=i;}});return cands[bi];}
 function uniqSets(list){const seen=new Set();return list.filter(s=>{const k=s.map(c=>c.id).sort().join();if(seen.has(k))return false;seen.add(k);return true;});}
 function hardAct(p){
+  if(G.phase==='lead'){const sp=spinLead(p);if(sp&&Math.random()<.75){doLead(p,sp,true);return;}}
   if(G.phase==='lead'||G.phase==='lead2'){const c=uniqSets(aiLeadChoice(p,true)).slice(0,5);
     const ch=mcChoose(p,c,s=>doLead(p,s.map(x=>G.hands[p].find(y=>y.id===x.id)),false));doLead(p,ch,G.phase==='lead'&&ch.length===1&&canSignal(p,ch[0]));return;}
-  if(G.phase==='respond'){const t=G.trick,hand=G.hands[p],N=t.N;const c=[{cards:lowest(hand,N),down:true}];
+  if(G.phase==='respond'){const t=G.trick,hand=G.hands[p],N=t.N;
+    {const sp=G.teamOf[t.leader]===G.teamOf[p]?t.signal:t.sigObs;if(!chain()&&sp>=0&&sp!==p&&t.circle===1){const h=aiRespondChoice(p);doRespond(p,h.cards,h.down);return;}}
+    const c=[{cards:lowest(hand,N),down:true}];
     if(G.teamOf[t.top.p]===G.teamOf[p])c.push({cards:feed(hand,N),down:true});
     if(!isFolded(p)){const sets=beatingSets(hand,t.top.cards).sort((a,b)=>setCost(a)-setCost(b));uniqSets(sets).slice(0,4).forEach(s=>c.push({cards:s,down:false}));}
     const h=aiRespondRaw(p);if(!(isFolded(p)&&!h.down))c.push(h);
@@ -840,6 +871,10 @@ const PALETTES={
   night:['#5cff8f','#ff5c5c','#38d9ff','#d58bff']};
 const PC=p=>(PALETTES[document.documentElement.dataset.table||'green']||PALETTES.green)[p]||'#ccc';
 const FOLD_PH=['Пас','Сбрасываю','Не осилил','Мимо','Пропускаю','Без меня','Скидываю','Нечем бить','Пусть идёт'];
+const FOLD_OPP=['Пас','Не осилил','Не смог','Не хватило одной карты','Мимо','Без меня','Нечем бить','Эх, нечем крыть'];
+const FOLD_MATE_OK=['Держи, партнёр!','Кормлю! Забирай','Давай-давай, веди!','Красава, это тебе','Всё тебе, родной','Вот это заход! Подкидываю','Тащи, я с тобой'];
+const FOLD_MATE_TRUST=['Всё для тебя!','Кормлю от души!','Верю в тебя — добивай вторым кругом!','Жду твой козырь!','Забирай всё, партнёр!','Подкидываю, перебей их!'];
+const FOLD_MATE_UNSURE=['Ну не знаю, что ты задумал…','Посмотрим, как получится','Не смог тебя считать','Надеюсь, ты знаешь, что делаешь','Ладно, доверяю','Рискуешь, партнёр…'];
 // реплики по крутости хода: чем сильнее ход и чем больше на кону, тем громче
 const TALK={
   lead1:['Чё, как вам?','Попробуйте отбить!','Ловите!','Ну-ка, ну-ка…','Держите подарочек'],
@@ -850,8 +885,15 @@ const TALK={
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function playTalk(t,from,to){let best=null;const add=(lv,p,list)=>{if(!best||lv>best.lv)best={lv,p,list};};
   for(let k=from;k<to;k++){const pl=t.plays[k];
-    if(pl.down){add(0,pl.p,FOLD_PH);continue;}
     const before=t.plays.slice(0,k).filter(x=>!x.down),prev=before[before.length-1];
+    if(pl.down){ // реплика зависит от того, кому достаются скинутые карты: партнёру или сопернику
+      const mate=prev&&G.n===4&&prev.p!==pl.p&&G.teams.some(tm=>tm.includes(prev.p)&&tm.includes(pl.p));
+      // партнёр зашёл одной сильной картой — значит, вторым кругом усилит: кормим его, даже если соперник пока перебил
+      const L0=t.plays[0],sigMate=G.n===4&&L0&&L0.p!==pl.p&&pl.circle===1&&isSignal(L0.cards,G.hands[L0.p].length+L0.cards.length)&&G.teams.some(tm=>tm.includes(L0.p)&&tm.includes(pl.p));
+      if(sigMate&&!(prev&&prev.p===L0.p)){add(2,pl.p,FOLD_MATE_TRUST);continue;}
+      if(!mate){add(0,pl.p,FOLD_OPP);continue;}
+      const leadBig=before[0]&&before[0].p===prev.p&&before[0].cards.some(c=>c.r>=7),topBig=prev.cards.some(c=>c.r>=7);
+      add(1,pl.p,leadBig||topBig?FOLD_MATE_OK:FOLD_MATE_UNSURE);continue;}
     const pts=sumPts(pl.cards),stake=before.reduce((a,x)=>a+sumPts(x.cards),0)+pts;
     const big=pl.cards.filter(c=>c.r>=7).length,trumps=pl.cards.filter(c=>c.s===G.trump).length;
     if(!prev||pl.lead){ // заход
@@ -863,7 +905,7 @@ function playTalk(t,from,to){let best=null;const add=(lv,p,list)=>{if(!best||lv>
     if(rebeat&&stake>=25)add(4,pl.p,TALK.beat3);
     else if(stake>=30||prevPts>=20||trumps>=2&&pl.cards.length>=2)add(3,pl.p,TALK.beat2);
     else if(stake>=15)add(1,pl.p,TALK.beat1);}
-  if(!best)return;if(best.lv===1&&Math.random()<.5)return;
+  if(!best)return;if(best.lv===1&&best.list===TALK.beat1&&Math.random()<.5)return;
   const b=best;setTimeout(()=>say(b.p,pick(b.list)),250);}
 let declSaid=''; // онлайн-наблюдатель: смотрит со стороны ведущего, все карты закрыты
 const you0=()=>SPEC()?NAMES[0]:'Вы';
@@ -921,7 +963,9 @@ function bankRectFor(p){const b=[...$('banks').querySelectorAll('.bank')].find(x
 function renderPens(){
   if(G.isSuper){$('penBox').innerHTML='<b>Супер-игра</b><br>до 61 очка'+(series?`<div class="ms">Матч ${series.wins.join(':')}</div>`:'');return;}
   const d=G.lastDeal,shown=G.pen.map((v,i)=>pensHeld&&d&&d.pens?v-d.pens[i]:v);
-  $('penBox').innerHTML='Штрафы'+(!pensHeld&&dealMult()>1?` <span class="chip">×${dealMult()}</span>`:'')+'<br>'+G.teams.map((t,i)=>`${G.n===4?(SPEC()?'Пара '+(i+1):i===0?'Мы':'Они'):NAMES[t[0]]} <b>${shown[i]}</b>`).join(' · ')+(series?`<div class="ms">Матч ${series.wins.join(':')}</div>`:'');}
+  const mlt=trumpHidden?G.mult:dealMult(); // удвоение за туза/шестёрку показываем только после открытия козыря
+  const MW={2:'удвоены',3:'утроены',4:'×4',5:'×5'};
+  $('penBox').innerHTML=(pensHeld?'Штрафы':mlt>1?`Штрафы <span class="chip xmult">×${mlt} ${MW[mlt]&&mlt<4?MW[mlt]:''}</span>`:'Штрафы <span class="chip std">обычные</span>')+'<br>'+G.teams.map((t,i)=>`${G.n===4?(SPEC()?'Пара '+(i+1):i===0?'Мы':'Они'):NAMES[t[0]]} <b>${shown[i]}</b>`).join(' · ')+(series?`<div class="ms">Матч ${series.wins.join(':')}</div>`:'');}
 function seatRect(p){const el=p===0?$('hand'):$('seat-'+SEATS[p]);return rectOf(el);}
 function captureRects(){handRects={};for(const el of $('hand').querySelectorAll('.card'))if(sel.includes(el.dataset.id))handRects[el.dataset.id]=rectOf(el);}
 function flyFrom(el,from,delay,scaleFrom=1){if(RM||!from)return;const to=rectOf(el);
@@ -1172,9 +1216,14 @@ function autoMove0(bl){const t=G.trick;
   else if(G.phase==='strengthen')act('give');
   showToast('Время вышло — автопас');}
 $('tplus').addEventListener('click',()=>{if(TT.ext>=EXT_MAX||!TT.id)return;TT.ext++;TT.left+=10;TT.total=Math.max(TT.total,TT.left);showTimer();});
+// яркое всплывающее «Штрафы ×2» сразу после открытия туза или шестёрки
+function multPop(){const m=dealMult();let p=$('multPop');if(!p){p=document.createElement('div');p.id='multPop';document.body.appendChild(p);}
+  p.innerHTML=`<div class="mp-x">Штрафы ×${m}</div><div class="mp-s">${G.special==='ace'?'Туз':'Шестёрка'} — особая раздача!</div>`;
+  p.classList.remove('on');void p.offsetWidth;p.classList.add('on');SND&&SND.win&&SND.win();clearTimeout(p._t);p._t=setTimeout(()=>p.classList.remove('on'),2600);
+  const pb=$('penBox');if(pb){pb.classList.remove('flash');void pb.offsetWidth;pb.classList.add('flash');}}
 function onNewDeal(){if(NET.role==='host')NET.publish();G.lastMyDown=null;trumpHidden=true;dealOrder={};G.hands[0].forEach(c=>dealOrder[c.id]=Math.random());sel=[];prevPlays=0;prevHand=new Set(G.hands[0].map(c=>c.id));prevCounts=G.hands.map(h=>h.length);pensHeld=false;render();dealAnim(()=>{
   const sp=G.special==='ace'?'<br>Туз! Лежит открытым на колоде, козырь не сменится. Штрафы ×'+dealMult():G.special==='six'?'<br>Шестёрка! Лежит предпоследней, козырь сменится на последней карте. Штрафы ×'+dealMult():'';
-  trumpFlip(()=>{trumpHidden=false;render();resortHand();showToast(`Козырь — <b>${SUIT_NAME[G.trump]}</b>${sp}`,G.trumpCard,G.special?3000:1100);setTimeout(tick,G.special?3100:1200);});});}
+  trumpFlip(()=>{trumpHidden=false;render();resortHand();showToast(`Козырь — <b>${SUIT_NAME[G.trump]}</b>${sp}`,G.trumpCard,G.special?3000:1100);if(G.special)multPop();setTimeout(tick,G.special?3100:1200);});});}
 
 function showToast(html,card,ms=1400){const t=$('toast');t.innerHTML=(card?cardHTML(card):'')+`<div>${html}</div>`;t.classList.remove('hidden');
   clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hidden'),ms);}
@@ -1290,9 +1339,11 @@ function alignTo(cards,top){const n=top.length;if(!cards||cards.length!==n||n<2)
   const aug=(i,vis)=>{for(const j of cand(i)){if(vis[j])continue;vis[j]=true;if(owner[j]<0||aug(owner[j],vis)){owner[j]=i;return true;}}return false;};
   for(let i=0;i<n;i++)if(!aug(i,Array(n).fill(false)))return cards;
   const res=Array(n);owner.forEach((i,j)=>{res[i]=cards[j];});return res;}
+const SUIT_ORD={S:0,C:1,D:2,H:3};
+const bySenior=cs=>[...cs].sort((a,b)=>b.r-a.r||(b.s===G.trump)-(a.s===G.trump)||SUIT_ORD[a.s]-SUIT_ORD[b.s]); // от старшей к младшей, при равном номинале — козырь первым
 function displayOrder(t){const out=[];let top=null;
   t.plays.forEach((pl,k)=>{if(pl.down){out[k]=pl.cards;return;}
-    const c=top&&pl.cards.length===top.length?alignTo(pl.cards,top):pl.cards;out[k]=c;top=c;});
+    const c=top&&pl.cards.length===top.length&&!pl.lead?alignTo(pl.cards,top):bySenior(pl.cards);out[k]=c;top=c;});
   return out;}
 function fitTable(el){ // подбираем самый крупный размер, при котором всё влезает без прокрутки
   const L=['fit1','fit2','fit3','fit4','fit5','fit6'];el.classList.remove(...L,'dense');
@@ -1540,7 +1591,7 @@ let autoT=null;
 function stopAuto(){if(autoT){clearInterval(autoT);autoT=null;}}
 function doDealBtn(a){if(a==='next'){closeModal();nextDeal();onNewDeal();}else if(a==='super'){closeModal();startSuper();onNewDeal();}else if(a==='nextgame')startMatch(series.mode);}
 function startAuto(){stopAuto();const b=$('modal').querySelector('button[data-a="next"],button[data-a="super"],button[data-a="nextgame"]');if(!b||b.disabled)return;
-  const base=b.textContent;let n=NET.role!=='local'?45:10;b.textContent=`${base} · ${n}`;
+  const base=b.textContent;let n=10;b.textContent=`${base} · ${n}`;
   autoT=setInterval(()=>{n--;if(!b.isConnected){stopAuto();return;}if(n<=0){stopAuto();b.click();return;}b.textContent=`${base} · ${n}`;},1000);}
 function openModal(html){stopAuto();$('modal').innerHTML=html;$('overlay').classList.remove('hidden');}
 function closeModal(){stopAuto();if(cnt){cnt.timers.forEach(clearTimeout);cnt=null;}document.querySelectorAll('.rv-plus').forEach(x=>x.remove());$('overlay').classList.add('hidden');}
