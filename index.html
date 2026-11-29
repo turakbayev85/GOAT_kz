@@ -524,6 +524,17 @@ header{background:linear-gradient(180deg,var(--rim1),var(--rim2))!important;bord
 @media (prefers-reduced-motion:reduce){.chip.xmult{animation:none}#multPop.on{animation-duration:.01s}}
 
 .chip.std{background:rgba(255,255,255,.16);color:#f3e7c8;box-shadow:inset 0 0 0 1px rgba(243,213,138,.45);font-weight:700}
+
+#toasty{position:fixed;right:-4px;bottom:150px;z-index:47;display:flex;align-items:center;gap:6px;flex-direction:row-reverse;pointer-events:none;transform:translateX(120%)}
+#toasty .tg{width:92px;height:92px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+#toasty .tw{font:800 17px Unbounded,Manrope,sans-serif;color:#fff;background:linear-gradient(180deg,#ff8a3d,#d6331c);padding:6px 12px;border-radius:14px 14px 4px 14px;box-shadow:0 0 0 2px #ffd27a,0 6px 16px rgba(0,0,0,.45);white-space:nowrap;opacity:0}
+#toasty.on{animation:toastyIn 1.9s ease forwards}#toasty.on .tw{animation:toastyW 1.9s ease forwards}
+@keyframes toastyIn{0%{transform:translateX(120%) rotate(8deg)}12%{transform:translateX(18px) rotate(-6deg)}20%{transform:translateX(26px) rotate(0)}78%{transform:translateX(26px)}100%{transform:translateX(120%)}}
+@keyframes toastyW{0%,15%{opacity:0;transform:scale(.6)}25%{opacity:1;transform:scale(1.05)}30%,75%{opacity:1;transform:scale(1)}90%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#toasty.on{animation-duration:.01s}}
+
+#toasty .tg img{width:100%;height:100%;object-fit:contain}
+.tprev{width:56px;height:56px;flex:none}.tprev img{width:100%;height:100%;object-fit:contain}
 </style>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -721,7 +732,8 @@ function canSignal(p,c){if(chain()||isTrump(c)||c.r<7||G.n<3)return false;const 
 function strongTrumpPair(p){const tr=G.hands[p].filter(isTrump);return tr.some(c=>c.r===8)&&tr.filter(c=>c.r>=3).length>=2;}
 function spinLead(p){if(chain()||G.n!==4)return null;const h=G.hands[p];if(!strongTrumpPair(p))return null; // крутить можно и с неполной рукой, но партнёр считывает заявку только при 6 картах
   const nt=h.filter(c=>!isTrump(c)).sort((a,b)=>b.r-a.r);const big=nt.find(c=>c.r>=7);if(!big)return null;
-  const rest=nt.filter(c=>c!==big).sort((a,b)=>(a.s===big.s?0:1)-(b.s===big.s?0:1)||a.r-b.r);return rest.length?[big,rest[0]]:null;}
+  const rest=nt.filter(c=>c!==big&&c.s===big.s).sort((a,b)=>a.r-b.r); // вторая карта — той же масти, иначе такой ход не по правилам
+  const pair=rest.length?[big,rest[0]]:null;return pair&&validLead(pair)?pair:null;}
 // характер бота: balanced (ровный), cautious (осторожный), aggressive (рисковый), feeder (кормилец), combo (комбинатор)
 function tr(p){return (G.traits&&G.traits[p])||'balanced';}
 const MULTI_BONUS={balanced:.8,cautious:.4,aggressive:1.3,feeder:.8,combo:4};
@@ -754,7 +766,7 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
   const sigMine=sig>=0&&G.teamOf[sig]===G.teamOf[p],sigTheirs=sig>=0&&!sigMine;
   // Сигнал партнёра (ход некозырным тузом/десяткой): он закроет взятку козырем — кормим очками
   if(sigMine&&p!==sig){
-    if(lvl(p)==='hard'&&top.p===sig&&t.circle===1&&G.hands[sig].length>=N&&!isFolded(p)){ // соперники нарочно не бьют — перебиваем сами, даём партнёру второй круг
+    if(lvl(p)==='hard'&&N===2&&top.p===sig&&t.circle===1&&G.hands[sig].length>=N&&!isFolded(p)){ // соперники нарочно не бьют — перебиваем сами, даём партнёру второй круг
       const sets=beatingSets(hand,top.cards);if(sets.length)return {cards:cheapest(sets),down:false};}
     return {cards:feed(hand,N),down:true};}
   if(G.teamOf[top.p]===G.teamOf[p]){
@@ -814,7 +826,7 @@ function mcChoose(p,cands,apply){if(cands.length<2)return cands[0];
   G=real;let bi=0,bv=-1e9;cands.forEach((c,i)=>{const v=cnt[i]?tot[i]/cnt[i]:-1e9;if(v>bv){bv=v;bi=i;}});return cands[bi];}
 function uniqSets(list){const seen=new Set();return list.filter(s=>{const k=s.map(c=>c.id).sort().join();if(seen.has(k))return false;seen.add(k);return true;});}
 function hardAct(p){
-  if(G.phase==='lead'){const sp=spinLead(p);if(sp&&Math.random()<.75){doLead(p,sp,true);return;}}
+  if(G.phase==='lead'){const sp=spinLead(p);if(sp&&validLead(sp)&&Math.random()<.75){doLead(p,sp,true);return;}}
   if(G.phase==='lead'||G.phase==='lead2'){const c=uniqSets(aiLeadChoice(p,true)).slice(0,5);
     const ch=mcChoose(p,c,s=>doLead(p,s.map(x=>G.hands[p].find(y=>y.id===x.id)),false));doLead(p,ch,G.phase==='lead'&&ch.length===1&&canSignal(p,ch[0]));return;}
   if(G.phase==='respond'){const t=G.trick,hand=G.hands[p],N=t.N;
@@ -908,6 +920,39 @@ function playTalk(t,from,to){let best=null;const add=(lv,p,list)=>{if(!best||lv>
     else if(stake>=15)add(1,pl.p,TALK.beat1);}
   if(!best)return;if(best.lv===1&&best.list===TALK.beat1&&Math.random()<.5)return;
   const b=best;setTimeout(()=>say(b.p,pick(b.list)),250);}
+// шуточный козёл выглядывает из угла после особенно крутого хода — со своим голосом
+let toastyAt=0;
+const TOASTY_IMG=''; // картинку-шутку задаёт разработчик (data:image/png;base64,…); пусто — рисованный козёл
+const GOAT_SVG=`<svg viewBox="0 0 120 120" width="100%" height="100%"><g stroke="#3a2412" stroke-width="3" stroke-linejoin="round">
+<path d="M34 34 C18 20 14 4 26 2 C30 14 38 22 46 28Z" fill="#d9c49a"/><path d="M86 34 C102 20 106 4 94 2 C90 14 82 22 74 28Z" fill="#d9c49a"/>
+<path d="M22 46 C8 44 2 54 10 60 C18 62 26 58 32 54Z" fill="#f1e6d0"/><path d="M98 46 C112 44 118 54 110 60 C102 62 94 58 88 54Z" fill="#f1e6d0"/>
+<path d="M60 22 C38 22 28 40 30 62 C32 84 44 104 60 104 C76 104 88 84 90 62 C92 40 82 22 60 22Z" fill="#f7efe0"/>
+<path d="M50 102 C52 114 60 120 60 120 C60 120 68 114 70 102Z" fill="#e2d4b6"/>
+<ellipse cx="46" cy="56" rx="7" ry="8" fill="#fff"/><ellipse cx="74" cy="56" rx="7" ry="8" fill="#fff"/></g>
+<circle cx="48" cy="58" r="3.6" fill="#2a170c"/><circle cx="72" cy="58" r="3.6" fill="#2a170c"/>
+<path d="M38 46 L54 50 M82 46 L66 50" stroke="#3a2412" stroke-width="3.5" stroke-linecap="round"/>
+<ellipse cx="60" cy="84" rx="13" ry="9" fill="#f2b8a8" stroke="#3a2412" stroke-width="3"/><path d="M54 84 h4 M62 84 h4" stroke="#3a2412" stroke-width="3" stroke-linecap="round"/>
+<path d="M52 94 Q60 100 68 94" fill="none" stroke="#3a2412" stroke-width="3" stroke-linecap="round"/></svg>`;
+function toasty(){const now=Date.now();if(now-toastyAt<45000)return;toastyAt=now;
+  let el=$('toasty');if(!el){el=document.createElement('div');el.id='toasty';document.body.appendChild(el);}
+  const w=pick(['Козырно-о!','Ме-е-е!','Жарко-о!','Вот это да!']);
+  el.innerHTML=`<div class="tg">${TOASTY_IMG?`<img src="${TOASTY_IMG}" alt="">`:GOAT_SVG}</div><div class="tw">${w}</div>`;el.classList.remove('on');void el.offsetWidth;el.classList.add('on');
+  if(!muted&&VOL>0)toastyVoice();}
+// мультяшный голосок «Та-а-сти!»: гласные из пилы через форманты, согласные — из шума (без синтезатора речи телефона)
+function toastyVoice(){const a=ac();if(!a)return;const T=a.currentTime+.05,out=a.createGain();out.gain.value=.9*VOL;out.connect(a.destination);
+  const nb=(()=>{const b=a.createBuffer(1,a.sampleRate*.4,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b;})();
+  const hiss=(t,dur,fr,g)=>{const s=a.createBufferSource();s.buffer=nb;const f=a.createBiquadFilter();f.type='highpass';f.frequency.value=fr;const e=a.createGain();
+    e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.01);e.gain.setValueAtTime(g,t+dur*.7);e.gain.linearRampToValueAtTime(0,t+dur);s.connect(f).connect(e).connect(out);s.start(t);s.stop(t+dur+.02);};
+  const vowel=(t,dur,p0,p1,F,g)=>{const o=a.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(p0,t);o.frequency.exponentialRampToValueAtTime(p1,t+dur);
+    const l=a.createOscillator(),lg=a.createGain();l.frequency.value=7;lg.gain.value=p0*.03;l.connect(lg).connect(o.frequency);
+    const e=a.createGain();e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(g,t+.03);e.gain.setValueAtTime(g,t+dur*.75);e.gain.linearRampToValueAtTime(0,t+dur);e.connect(out);
+    F.forEach(([fr,q,k])=>{const f=a.createBiquadFilter();f.type='bandpass';f.frequency.value=fr;f.Q.value=q;const kg=a.createGain();kg.gain.value=k;o.connect(f).connect(kg).connect(e);});
+    o.start(t);o.stop(t+dur+.05);l.start(t);l.stop(t+dur+.05);};
+  hiss(T,.03,3500,.5);                                          // т
+  vowel(T+.03,.34,470,620,[[800,5,1.6],[1250,7,1],[2600,9,.35]],.9); // а-а (вверх)
+  hiss(T+.39,.13,5200,.45);                                     // с
+  hiss(T+.53,.025,3800,.5);                                     // т
+  vowel(T+.56,.3,640,560,[[320,6,1.4],[2300,10,1],[3000,10,.5]],.75);} // и
 let declSaid=''; // онлайн-наблюдатель: смотрит со стороны ведущего, все карты закрыты
 const you0=()=>SPEC()?NAMES[0]:'Вы';
 const N_free=()=>!!(NET.freeSeats&&NET.freeSeats().length);
@@ -1614,6 +1659,7 @@ $('modal').addEventListener('click',e=>{
   if(a==='bspd'){ST.bspd=b.dataset.v;saveST();showSettings();return;}
   if(a==='tmr'){TT.on=b.dataset.v==='on';try{localStorage.setItem('goat-timer',TT.on?'on':'off');}catch(e){}if(!TT.on)stopTimer();showSettings();}
   if(a==='avdel'){ST.avatar='';saveST();showSettings();if(G)render();}
+
   if(a==='phr')showPhraseEditor();
   if(a==='pdel'){const ph=[...myPhrases()];ph.splice(+b.dataset.i,1);ST.phrases=ph.length?ph:null;saveST();renderPhrases();showPhraseEditor();}
   if(a==='padd'){const inp=$('pnew'),v=(inp.value||'').trim().slice(0,30);if(v){const ph=[...myPhrases()];if(ph.length<16){ph.push(v);ST.phrases=ph;saveST();renderPhrases();}}showPhraseEditor();setTimeout(()=>{const i=$('pnew');if(i)i.focus();},50);}
