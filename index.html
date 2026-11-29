@@ -622,7 +622,8 @@ function other(p){return G.active.find(x=>x!==p);}
 // сигнал партнёру «дальше усилю, корми»: одна карта — туз или десятка любой масти либо некозырный король;
 // две некозырные карты, среди которых туз или десятка (например, 10 и валет) — тоже «буду крутить»; три и больше — уже комбинация
 // двумя картами — только с полной рукой (6 карт): под конец раздачи заход двумя часто значит «больше ходить нечем»
-function isSignal(cards,handBefore){const c=cards[0];if(cards.length===1)return c.r>=7||c.r===6&&!isTrump(c);
+// одной картой — когда на руках было хотя бы 5 карт: в конце раздачи одиночный туз/10/К часто значит, что ходить больше нечем
+function isSignal(cards,handBefore){const c=cards[0];if(cards.length===1)return (handBefore===undefined||handBefore>=5)&&(c.r>=7||c.r===6&&!isTrump(c));
   return cards.length===2&&(handBefore===undefined||handBefore>=6)&&cards.every(x=>!isTrump(x))&&cards.some(x=>x.r>=7);}
 function doLead(p,cards,intent){const t=G.trick;
   if(chain()){t.N=cards.length;removeCards(p,cards);t.plays.push({p,cards,down:false,lead:true,circle:1});t.top={p,cards};
@@ -718,7 +719,7 @@ function canSignal(p,c){if(chain()||isTrump(c)||c.r<7||G.n<3)return false;const 
 // «Прокрутка»: сильная пара козырей (туз + 10/К/Д/В) — заходим двумя некозырными картами (одна из них туз/10),
 // чтобы партнёр перебил и мы на втором круге забрали 16 карт козырями, пока козырь не сменился
 function strongTrumpPair(p){const tr=G.hands[p].filter(isTrump);return tr.some(c=>c.r===8)&&tr.filter(c=>c.r>=3).length>=2;}
-function spinLead(p){if(chain()||G.n!==4)return null;const h=G.hands[p];if(h.length<6||!strongTrumpPair(p))return null; // прокрутка — с полной рукой
+function spinLead(p){if(chain()||G.n!==4)return null;const h=G.hands[p];if(!strongTrumpPair(p))return null; // крутить можно и с неполной рукой, но партнёр считывает заявку только при 6 картах
   const nt=h.filter(c=>!isTrump(c)).sort((a,b)=>b.r-a.r);const big=nt.find(c=>c.r>=7);if(!big)return null;
   const rest=nt.filter(c=>c!==big).sort((a,b)=>(a.s===big.s?0:1)-(b.s===big.s?0:1)||a.r-b.r);return rest.length?[big,rest[0]]:null;}
 // характер бота: balanced (ровный), cautious (осторожный), aggressive (рисковый), feeder (кормилец), combo (комбинатор)
@@ -734,7 +735,7 @@ function aiLeadChoice(p,all){const hand=G.hands[p],maxN=G.trick.maxN,m=hand.leng
     if(sure&&hasTrumpHigh&&G.deck.length>0)s=12+set.length; // сильный козырь бережём для второго круга
     else if(sure)s=pts>0?100+pts*2+set.length:25+set.length;
     else if(set.length===1&&canSignal(p,set[0]))s=90+pts;
-    else if(set.length===1&&isSignal(set))s=-50; // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
+    else if(set.length===1&&isSignal(set,m))s=-50; // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
     else if(set.length===1){const c=set[0];s=30-PTS[c.r]*2-(isTrump(c)?20:0)-c.r*0.5;}
     else if(set.every(c=>PTS[c.r]===0&&!isTrump(c))){ // комбинация пустых карт: соперникам приходится закрывать сразу несколько
       const avg=set.reduce((a,c)=>a+c.r,0)/set.length;s=29.4+set.length*.35+MULTI_BONUS[tr(p)]-avg*.25;}
