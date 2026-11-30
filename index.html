@@ -640,6 +640,10 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 #menuConf [data-mc=go]{background:#e9dcc0!important;color:#7a2a12!important;box-shadow:inset 0 0 0 1.5px #b9894a!important}
 
 
+
+/* кнопка «Назад» в окнах меню */
+.mback{display:inline-flex;align-items:center;gap:4px;margin:-4px 0 8px -6px;padding:8px 14px 8px 10px;border:0;border-radius:12px;background:rgba(60,40,10,.08);color:#5a3a12;font:700 15px/1 Manrope,sans-serif;cursor:pointer;min-height:40px}
+.mback:active{background:rgba(60,40,10,.18)}
 </style>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -1339,7 +1343,7 @@ function endButtons(){const wt=series.wins.findIndex(x=>x>=3);
   if(wt>=0)return sc+`<p><b>${wt===G.teamOf[0]?'Матч ваш!':'Матч проигран.'}</b></p><div class="col"><button class="btn" data-a="again">Новый матч</button><div class="col rowb" style="margin-top:0"><button class="btn alt" data-a="rating">Рейтинг</button><button class="btn alt" data-a="menu">Меню</button></div></div>`;
   return sc+'<div class="col rowb"><button class="btn alt" data-a="menu">Меню</button><button class="btn" data-a="nextgame">Следующая партия</button></div>';}
 let resetArm=false;
-function showRating(local){if(!local&&NET.avail&&NET.showRating){NET.showRating();return;}
+function showRating(local){if(!local&&NET.avail&&NET.showRating){NET.showRating();return;}scr('rating',()=>showRating(local));
   const S=loadStats();const fmt=(k,e)=>`<tr><td>${k}</td><td><b>${e.r}</b></td><td>${e.wins}/${e.games}</td><td>${e.mwins}/${e.matches}</td><td>${e.deals?(e.pts/e.deals).toFixed(1):'—'}</td></tr>`;
   const tb=(o,title)=>{const rows=Object.entries(o).sort((a,b)=>b[1].r-a[1].r);
     return rows.length?`<h3>${title}</h3><div class="scroll"><table class="rt"><tr><th></th><th>Эло</th><th>Партии</th><th>Матчи</th><th>Очки</th></tr>${rows.map(([k,e])=>fmt(k,e)).join('')}</table></div>`:'';};
@@ -1789,10 +1793,30 @@ function menuConfirm(){let c=$('menuConf');if(c)c.remove();c=document.createElem
 function startAuto(){stopAuto();const b=$('modal').querySelector('button[data-a="next"],button[data-a="super"],button[data-a="nextgame"]');if(!b||b.disabled)return;
   const base=b.textContent;let n=10;b.textContent=`${base} · ${n}`;
   autoT=setInterval(()=>{n--;if(!b.isConnected){stopAuto();return;}if(n<=0){stopAuto();b.click();return;}b.textContent=`${base} · ${n}`;},1000);}
-function openModal(html){stopAuto();$('modal').innerHTML=html;$('overlay').classList.remove('hidden');}
-function closeModal(){stopAuto();if(cnt){cnt.timers.forEach(clearTimeout);cnt=null;}document.querySelectorAll('.rv-plus').forEach(x=>x.remove());$('overlay').classList.add('hidden');}
+// ---- навигация «Назад»: стек экранов меню; в игре «Назад» возвращает к столу ----
+let NAV=[],navNext=null;
+function scr(key,fn){navNext={key,fn};}
+function openModal(html){stopAuto();let isScr=false;
+  if(navNext){const i=NAV.findIndex(x=>x.key===navNext.key);if(i>=0){NAV=NAV.slice(0,i+1);NAV[i]=navNext;}else NAV.push(navNext);navNext=null;isScr=true;}
+  const back=isScr&&(NAV.length>1||!!G);
+  $('modal').innerHTML=(back?'<button class="mback" data-a="back" aria-label="Назад">‹ Назад</button>':'')+html;$('modal').dataset.screen=isScr?'1':'';
+  $('overlay').classList.remove('hidden');updTgBack();}
+function doBack(){const mc=$('menuConf');if(mc){mc.remove();return;}
+  const cp=document.querySelector('#peekPop:not(.hidden),#volPop:not(.hidden)');if(cp&&cp.offsetParent){cp.classList.add('hidden');return;}
+  const ov=!$('overlay').classList.contains('hidden'),m=$('modal');
+  if(ov){if(m.dataset.screen){if(NAV.length>1){NAV.pop();NAV[NAV.length-1].fn();}else if(G)closeModal();return;}
+    const c=m.querySelector('[data-a=close],[data-a=net-leave]')||[...m.querySelectorAll('button')].find(x=>/^‹?\s*Назад/.test(x.textContent.trim()));if(c)c.click();return;}
+  if(G)showStart(true);}
+// кнопка «Назад» в шапке Telegram вместо «Закрыть»; в игре закрытие переспрашивается
+function updTgBack(){const tw=window.Telegram&&Telegram.WebApp;if(!tw||!tw.initData||!tw.isVersionAtLeast||!tw.isVersionAtLeast('6.1'))return;
+  const ov=!$('overlay').classList.contains('hidden'),root=ov&&$('modal').dataset.screen&&NAV.length<=1&&!G;
+  try{root?tw.BackButton.hide():tw.BackButton.show();}catch(e){}
+  try{if(tw.isVersionAtLeast('6.2')){G?tw.enableClosingConfirmation():tw.disableClosingConfirmation();}}catch(e){}}
+try{const tw=window.Telegram&&Telegram.WebApp;if(tw&&tw.initData&&tw.isVersionAtLeast&&tw.isVersionAtLeast('6.1'))tw.BackButton.onClick(doBack);}catch(e){}
+function closeModal(){setTimeout(updTgBack,0);stopAuto();if(cnt){cnt.timers.forEach(clearTimeout);cnt=null;}document.querySelectorAll('.rv-plus').forEach(x=>x.remove());$('overlay').classList.add('hidden');}
 $('modal').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
+  if(a==='back'){doBack();return;}
   if(/^m(2|3|4|2d)$/.test(a||''))startSeries(a.slice(1));
   if(NET.role!=='local'&&['next','super','nextgame'].includes(a)){if(!b.disabled)NET.dealReady(a);return;}
   if(a==='nextgame')startMatch(series.mode);
@@ -1860,7 +1884,7 @@ $('phrases').addEventListener('click',e=>{const b=e.target.closest('button');if(
 document.addEventListener('click',e=>{if(!e.target.closest('#phrases,#chatBtn'))$('phrases').classList.add('hidden');});
 
 function chips(act,map,cur){return `<div class="chips">${Object.entries(map).map(([k,v])=>`<button class="chip2${k===cur?' on':''}" data-a="${act}" data-v="${k}">${v}</button>`).join('')}</div>`;}
-function showSettings(){
+function showSettings(){scr('settings',showSettings);
   openModal(`<h2>Настройки</h2>
   <div class="set"><label for="nick">Имя за столом</label><input id="nick" maxlength="14" autocomplete="off" placeholder="Вы" value="${esc(ST.nick)}"></div>
   <div class="set"><label>Аватар</label><div class="avrow">${myAvatar('big')}<label class="btn alt upl">Загрузить фото<input id="avfile" type="file" accept="image/*"></label>${ST.avatar?'<button class="btn alt" data-a="avdel">Убрать</button>':''}</div></div>
@@ -1875,7 +1899,7 @@ function showSettings(){
   <div class="set"><label>Таймер хода 20 с</label>${chips('tmr',{on:'Включён',off:'Выключен'},TT.on?'on':'off')}</div>
   <div class="set"><label>Скорость ботов</label>${chips('bspd',BSPD,ST.bspd||'normal')}<p style="font-size:12.5px;opacity:.7;margin:4px 0 0">«Как люди» — боты думают 1–3 с, «Долго думают» — 3–6 с: есть время рассмотреть стол.</p></div>
   <div class="col"><button class="btn alt" data-a="phr">Мои реплики (${myPhrases().length})</button><button class="btn" data-a="${G?'close':'menu'}">Готово</button></div>`);}
-function showPhraseEditor(){const ph=myPhrases();
+function showPhraseEditor(){scr('phrases',showPhraseEditor);const ph=myPhrases();
   openModal(`<h2>Мои реплики</h2><p style="font-size:14px">Эти фразы появятся в панели реплик во время игры. До 16 фраз, до 30 символов.</p>
   <div class="plist">${ph.map((t,i)=>`<div class="pitem"><span>${esc(t)}</span><button data-a="pdel" data-i="${i}" aria-label="Удалить">✕</button></div>`).join('')}</div>
   ${ph.length<16?`<div class="padd"><input id="pnew" maxlength="30" placeholder="Новая реплика" autocomplete="off"><button class="btn" data-a="padd">Добавить</button></div>`:''}
@@ -1885,7 +1909,7 @@ $('modal').addEventListener('keydown',e=>{if(e.target.id==='pnew'&&e.key==='Ente
 $('modal').addEventListener('change',e=>{if(e.target.id!=='avfile'||!e.target.files[0])return;const f=e.target.files[0],r=new FileReader();
   r.onload=()=>{const img=new Image();img.onload=()=>openCrop(img);img.src=r.result;};r.readAsDataURL(f);});
 // выбор фрагмента фото для аватара: двигаем пальцем, приближаем ползунком или щипком
-function openCrop(img){const V=260;
+function openCrop(img){scr('crop',()=>showSettings());const V=260;
   openModal(`<h2>Аватар</h2><p style="font-size:14px">Передвиньте фото и приблизьте нужный фрагмент.</p>
   <div class="crop" id="crop" style="width:${V}px;height:${V}px"><canvas id="cropC" width="${V*2}" height="${V*2}"></canvas><div class="crop-ring"></div></div>
   <div class="set"><label>Масштаб</label><input type="range" id="cropZ" min="0" max="100" value="0"></div>
@@ -1915,7 +1939,7 @@ function quitLocal(){clearTimeout(timer);stopTimer();stopTrickWait();TW.go=null;
   ['seat-top','seat-left','seat-right'].forEach(id=>{const e=$(id);if(e)e.className='seat empty';});const ma=$('meAv');if(ma)ma.innerHTML='';
   [...document.body.children].forEach(e=>{if(e.tagName==='DIV'&&!['app','toast','phrases','overlay'].includes(e.id))e.remove();}); // летящие карты, реплики, переворот козыря
   $('app').classList.remove('dealing');document.body.classList.add('nogame');$('tline').classList.add('hidden');}
-function showStart(inGame){
+function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
@@ -1931,7 +1955,7 @@ function showStart(inGame){
   ${NET.avail?'<button class="btn friends" data-a="online">Играть с друзьями онлайн</button>':''}
   <div class="menu-row"><button class="btn" data-a="rating">Рейтинг</button><button class="btn" data-a="settings">Настройки</button><button class="btn" data-a="rules">Правила</button></div>`);
 }
-function showRules(){
+function showRules(){scr('rules',showRules);
   openModal(`<h2>Правила</h2><div class="rules">
   <h3>Карты и очки</h3>
   <p>Старшинство: Т, 10, К, Д, В, 9, 8, 7, 6. Очки: туз 11, десятка 10, король 4, дама 3, валет 2, остальные 0. Всего в колоде 120 очков.</p>
@@ -2119,7 +2143,7 @@ function cloudRoom(){return new Promise(res=>{try{if(!(tg&&tg.CloudStorage&&tg.i
 N.savedRoom=()=>lsGet('goat-room');
 // никнейм: спрашиваем при первом входе в онлайн
 N.ensureNick=cb=>{if(lsGet('goat-nick-ok')&&ST.nick){cb();return;}N.nickNext=cb;showNick(true);};
-function showNick(first){const v=ST.nick||tgName()||'';
+function showNick(first){if(!first)scr('nick',()=>showNick(false));const v=ST.nick||tgName()||'';
   openModal(`<h2>Ваш никнейм</h2><p style="font-size:14px">${first?'Под этим именем вас увидят за столом.':'Новое имя сразу увидят все за столом.'}</p>
   <div class="set"><input id="nnick" maxlength="14" autocomplete="off" placeholder="Например, Мейрам" value="${esc(v)}"></div>
   <p id="nickerr" style="color:#b3261e;font-size:13px;min-height:16px"></p>
@@ -2133,7 +2157,7 @@ const newCode=()=>Array.from({length:4},()=>CODE_ABC[Math.floor(Math.random()*CO
 function inviteLink(){
   if(CFG.tgBot&&CFG.tgApp)return `https://t.me/${CFG.tgBot}/${CFG.tgApp}?startapp=${N.code}`;
   return location.origin+location.pathname+location.search+'#room-'+N.code;}
-N.openLobby=async()=>{if(!await connect())return;if(!(lsGet('goat-nick-ok')&&ST.nick)){N.ensureNick(()=>N.openLobby());return;}
+N.openLobby=async()=>{if(!await connect())return;if(!(lsGet('goat-nick-ok')&&ST.nick)){N.ensureNick(()=>N.openLobby());return;}scr('lobby',()=>N.openLobby());
   const saved=lsGet('goat-room');
   openModal(`<h2>Игра с друзьями</h2><p>Выберите стол из списка или создайте свой.</p>
   <p style="font-size:14px">Ваш никнейм: <b>${esc(myNick())}</b> · <button class="linkb" data-a="net-nickedit">изменить</button></p>
@@ -2606,7 +2630,7 @@ const CARD=id=>{if(!id)return '';const s=id[0],r=+id.slice(1);return RANKS[r]+SY
 const BY={h:'',bot:'',off:'🤖 бот за игрока (не в сети)',wait:'🤖 бот за игрока (долго не ходил)',timer:'⏱ вышло время'};
 const ACT={lead:'ходит',beat:'бьёт',down:'скидывает',strong:'усиливает',give:'«Достаточно»'};
 N.showLog=async code=>{code=code||N.code||lsGet('goat-lastroom');if(!code){showToast('Журнал пуст',null,1500);return;}
-  if(!await connect())return;openModal(`<h2>Журнал стола ${esc(code)}</h2><p>Загружаем…</p>`);
+  if(!await connect())return;scr('log',()=>N.showLog(code));openModal(`<h2>Журнал стола ${esc(code)}</h2><p>Загружаем…</p>`);
   let L={},C={};try{L=(await db.ref('rooms/'+code+'/log').once('value')).val()||{};C=(await db.ref('rooms/'+code+'/clog').once('value')).val()||{};}catch(e){netErr(e,'журнал');return;}
   if(N.isHost&&N.code===code)N.logBuf.forEach(e=>{L[lkey()]=e;});
   const all=[...Object.values(L),...Object.values(C)].sort((a,b)=>a.t-b.t);N.lastLog={code,all};
@@ -2625,7 +2649,7 @@ N.showLog=async code=>{code=code||N.code||lsGet('goat-lastroom');if(!code){showT
     <div class="${drops.length?'warn':''}">Обрывов связи: <b>${drops.length}</b></div><div class="${errs.length?'bad':''}">Ошибок: <b>${errs.length}</b></div></div>`;
   N.logFilter=N.logFilter||'all';
   const f=N.logFilter,shown=all.filter(e=>f==='all'?true:f==='issues'?(e.k!=='mv'||(e.by&&BY[e.by])):e.k==='mv').slice(-400);
-  openModal(`<h2>Журнал стола ${esc(code)}</h2>${sum}
+  scr('log',()=>N.showLog(code));openModal(`<h2>Журнал стола ${esc(code)}</h2>${sum}
   ${chipsN('net-logf',{all:'Всё',issues:'Только проблемы',mv:'Только ходы'},f)}
   <div class="lg-list">${shown.map(line).join('')||'<p>Записей пока нет.</p>'}</div>
   <div class="col"><button class="btn" data-a="net-logcopy">Скопировать журнал для разработчика</button><button class="btn alt" data-a="${G?'close':'menu'}">${G?'Вернуться к игре':'Назад'}</button></div>`);
@@ -2663,7 +2687,7 @@ N.rate=async(kind,wt)=>{try{if(N.role!=='host'||!db||!G)return;
       pairs.forEach((pi,ti)=>{if(!pi)return;const d=pl[ti].ents[0].r-b[ti];bump('pairs/'+pi.k,pi.n,e=>{e.games++;if(win[ti])e.wins++;e.r=Math.round(e.r+d);});});}}
   }catch(e){console.warn('rating',e);}};
 N.showRating=async()=>{
-  openModal(`<h2>Рейтинг друзей</h2><p>Загружаем…</p>`);
+  scr('rating',()=>N.showRating());openModal(`<h2>Рейтинг друзей</h2><p>Загружаем…</p>`);
   if(!await connect())return;
   let d={};try{d=(await RT('').once('value')).val()||{};}catch(e){netErr(e,'рейтинг');return;}
   const me=tgId()?'t'+tgId():'u'+N.uid;
@@ -2672,7 +2696,7 @@ N.showRating=async()=>{
   const tb=(o,title,pair)=>{const rows=Object.entries(o||{}).filter(([k,e])=>e&&(e.games||e.deals)).sort((a,b)=>b[1].r-a[1].r);
     return rows.length?`<h3>${title}</h3><div class="scroll"><table class="rt"><tr><th></th><th>Эло</th><th>Партии</th><th>Матчи</th><th>Очки</th></tr>${rows.map(([k,e])=>row(k,e,pair)).join('')}</table></div>`:'';};
   const body=tb(d.players,'Игроки')+tb(d.pairs,'Пары друзей (2×2)',true);
-  openModal(`<h2>Рейтинг друзей</h2>${body||'<p>Пока пусто — сыграйте онлайн-партию с друзьями.</p>'}
+  scr('rating',()=>N.showRating());openModal(`<h2>Рейтинг друзей</h2>${body||'<p>Пока пусто — сыграйте онлайн-партию с друзьями.</p>'}
   <p style="font-size:13px;opacity:.7">Общий для всех, кто играет онлайн через бота. Эло: старт 1500, победа над сильным соперником даёт больше. Боты в таблицу не попадают, но учитываются как соперники. «Партии» и «Матчи» — победы/всего, «Очки» — в среднем за раздачу.</p>
   <div class="col"><button class="btn alt" data-a="rating-local">Мой рейтинг на этом телефоне</button><button class="btn" data-a="${G?'close':'menu'}">${G?'Вернуться к игре':'Назад'}</button></div>`);};
 
