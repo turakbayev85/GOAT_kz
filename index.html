@@ -1472,7 +1472,7 @@ function minisHTML(p){const hand=G.hands[p],ms=tmarksFor(p),n=hand.length,f=Math
     return `<b class="tmc${RED[m.s]?' red':''}" style="--a:${(a/2).toFixed(1)}deg;animation-delay:-${m._age|0}ms" title="${m.k===1?'Первый':'Второй'} козырь">${RANKS[m.r]}<br>${SYM[m.s]}</b>`;}).join('');}
 // плашка «Ваш ход» — только когда раздача/добор карт и показ козыря уже закончились
 let animBusy=0,animT=null;
-function updMyTurn(){if(!G)return;const mine=G.turn===0&&!SPEC()&&!paused&&!dealing&&!trumpHidden&&!trumpHold&&Date.now()>=animBusy&&['lead','lead2','respond','strengthen'].includes(G.phase);let mt=$('myTurn');
+function updMyTurn(){if(!G)return;const mine=$('overlay').classList.contains('hidden')&&G.turn===0&&!SPEC()&&!paused&&!dealing&&!trumpHidden&&!trumpHold&&Date.now()>=animBusy&&['lead','lead2','respond','strengthen'].includes(G.phase);let mt=$('myTurn');
     if(!mt){mt=document.createElement('div');mt.id='myTurn';mt.innerHTML='<span>Ваш ход</span>';$('msg').before(mt);}
     if(mine&&!mt.classList.contains('on')){mtAct=0;mtSig=sel.join(',');mt.classList.remove('on');void mt.offsetWidth;try{const hf=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.HapticFeedback;if(hf)hf.notificationOccurred('warning');}catch(e){}}
     mt.classList.toggle('on',mine);}
@@ -1800,7 +1800,7 @@ function openModal(html){stopAuto();let isScr=false;
   if(navNext){const i=NAV.findIndex(x=>x.key===navNext.key);if(i>=0){NAV=NAV.slice(0,i+1);NAV[i]=navNext;}else NAV.push(navNext);navNext=null;isScr=true;}
   const back=isScr&&(NAV.length>1||!!G);
   $('modal').innerHTML=(back?'<button class="mback" data-a="back" aria-label="Назад">‹ Назад</button>':'')+html;$('modal').dataset.screen=isScr?'1':'';
-  $('overlay').classList.remove('hidden');updTgBack();}
+  $('overlay').classList.remove('hidden');updTgBack();if(G)updMyTurn();}
 function doBack(){const mc=$('menuConf');if(mc){mc.remove();return;}
   const cp=document.querySelector('#peekPop:not(.hidden),#volPop:not(.hidden)');if(cp&&cp.offsetParent){cp.classList.add('hidden');return;}
   const ov=!$('overlay').classList.contains('hidden'),m=$('modal');
@@ -1813,7 +1813,7 @@ function updTgBack(){const tw=window.Telegram&&Telegram.WebApp;if(!tw||!tw.initD
   try{root?tw.BackButton.hide():tw.BackButton.show();}catch(e){}
   try{if(tw.isVersionAtLeast('6.2')){G?tw.enableClosingConfirmation():tw.disableClosingConfirmation();}}catch(e){}}
 try{const tw=window.Telegram&&Telegram.WebApp;if(tw&&tw.initData&&tw.isVersionAtLeast&&tw.isVersionAtLeast('6.1'))tw.BackButton.onClick(doBack);}catch(e){}
-function closeModal(){setTimeout(updTgBack,0);stopAuto();if(cnt){cnt.timers.forEach(clearTimeout);cnt=null;}document.querySelectorAll('.rv-plus').forEach(x=>x.remove());$('overlay').classList.add('hidden');}
+function closeModal(){setTimeout(()=>{updTgBack();if(G)updMyTurn();},0);stopAuto();if(cnt){cnt.timers.forEach(clearTimeout);cnt=null;}document.querySelectorAll('.rv-plus').forEach(x=>x.remove());$('overlay').classList.add('hidden');}
 $('modal').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const a=b.dataset.a;
   if(a==='back'){doBack();return;}
