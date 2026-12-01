@@ -632,6 +632,11 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 .modal .rowb .btn.alt{flex:0 1 32%;min-width:0}
 .dready{margin:8px 0 6px!important}
 /* подтверждение выхода в меню */
+#invPop{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
+#invPop .mc-box{max-width:340px;width:100%;background:linear-gradient(160deg,#fffdf6,#f1e6cc);color:#2a1a0a;border-radius:20px;padding:20px;box-shadow:0 0 0 2px #d8b46a,0 12px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:10px}
+#invPop h3{margin:0;font:800 20px/1.2 Unbounded,Manrope,sans-serif}#invPop p{margin:0}
+#invPop textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1.5px solid #d8cbaa;padding:10px;font:15px/1.35 Manrope,sans-serif;resize:none;background:#fff;color:#2a1a0a}
+#invPop .btn{width:100%;max-width:none;min-height:48px;border-radius:14px}
 #menuConf{position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
 #menuConf .mc-box{max-width:340px;width:100%;background:linear-gradient(160deg,#fffdf6,#f1e6cc);color:#2a1a0a;border-radius:20px;padding:20px;box-shadow:0 0 0 2px #d8b46a,0 12px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:10px}
 #menuConf h3{margin:0;font:800 20px/1.2 Unbounded,Manrope,sans-serif}
@@ -2513,8 +2518,21 @@ function renderLobby(){
 function chipsN(act,map,cur){return `<div class="chips">${Object.entries(map).map(([k,v])=>`<button class="chip2${k===cur?' on':''}" data-a="${act}" data-v="${k}">${v}</button>`).join('')}</div>`;}
 function shareInvite(){const link=inviteLink(),text=`Садись за стол в «Козла»! Код стола: ${N.code}`;
   if(tg){tg.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(link)+'&text='+encodeURIComponent(text));return;}
-  try{navigator.clipboard.writeText(text+'\n'+link).then(()=>showToast('Ссылка скопирована — отправьте её друзьям',null,2200));}
-  catch(e){showToast('Код стола: '+N.code,null,3000);}}
+  // браузер: системное меню «Поделиться» (WhatsApp, Telegram, Сообщения…); если его нет — копируем; не вышло — показываем ссылку
+  if(navigator.share){navigator.share({title:'GOAT — Козёл',text,url:link}).catch(e=>{if(e&&e.name!=='AbortError')copyInvite(text,link);});return;}
+  copyInvite(text,link);}
+function copyInvite(text,link){const all=text+'\n'+link;
+  const ok=()=>showToast('Ссылка скопирована — отправьте её друзьям',null,2200);
+  try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(all).then(ok,()=>invitePop(all));return;}}catch(e){}
+  invitePop(all);}
+function invitePop(all){let c=document.getElementById('invPop');if(c)c.remove();c=document.createElement('div');c.id='invPop';
+  c.innerHTML=`<div class="mc-box"><h3>Приглашение</h3><p>Скопируйте текст и отправьте друзьям:</p><textarea readonly rows="3">${esc(all)}</textarea>
+  <button class="btn" data-ip="copy">Скопировать</button><button class="btn alt" data-ip="close">Закрыть</button></div>`;
+  document.body.appendChild(c);const ta=c.querySelector('textarea');setTimeout(()=>{ta.focus();ta.select();},50);
+  c.addEventListener('click',e=>{const b=e.target.closest('[data-ip]');if(!b){if(e.target===c)c.remove();return;}
+    if(b.dataset.ip==='copy'){ta.focus();ta.select();ta.setSelectionRange(0,all.length);let done=false;try{done=document.execCommand('copy');}catch(x){}
+      if(done){c.remove();showToast('Ссылка скопирована — отправьте её друзьям',null,2200);}else b.textContent='Выделите текст и нажмите «Скопировать»';}
+    else c.remove();});}
 function cleanup(){try{R('meta').off();R('seats').off();R('chat').off();R('act').off();R('watch').off();if(N.viewRef)N.viewRef.off();}catch(e){}
   if(N.watchOn)try{R('watch/'+N.uid).onDisconnect().cancel();R('watch/'+N.uid).remove();}catch(e){}
   N.watchOn=false;N.watchers=null;N.viewPath=null;N.spec=false;N.seatsLoaded=false;
