@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Козёл">
+<meta name="apple-mobile-web-app-title" content="GOAT">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Козёл — карточная игра</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Unbounded:wght@500;700&family=PT+Serif:wght@700&display=swap" rel="stylesheet">
@@ -737,6 +738,10 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="config.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#04140d">
 </head>
 <body>
 <div id="app">
@@ -2261,7 +2266,7 @@ N.nickChanged=()=>{clearTimeout(N._nkT);N._nkT=setTimeout(()=>{if(!N.code||!db)r
 const CODE_ABC='ABCDEFGHJKLMNPRSTUVWXYZ23456789';
 const newCode=()=>Array.from({length:4},()=>CODE_ABC[Math.floor(Math.random()*CODE_ABC.length)]).join('');
 function inviteLink(){
-  if(CFG.tgBot&&CFG.tgApp)return `https://t.me/${CFG.tgBot}/${CFG.tgApp}?startapp=${N.code}`;
+  if(tg&&CFG.tgBot&&CFG.tgApp)return `https://t.me/${CFG.tgBot}/${CFG.tgApp}?startapp=${N.code}`; // из браузера зовём в браузер
   return location.origin+location.pathname+location.search+'#room-'+N.code;}
 N.openLobby=async()=>{if(!await connect())return;if(!(lsGet('goat-nick-ok')&&ST.nick)){N.ensureNick(()=>N.openLobby());return;}scr('lobby',()=>N.openLobby());
   const saved=lsGet('goat-room');
