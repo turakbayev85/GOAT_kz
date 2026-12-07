@@ -780,9 +780,32 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 #lastPop .card .crs{font-size:1.45em;line-height:.9;display:inline-block;margin-left:-.05em}
 .gver{position:absolute;top:8px;right:12px;z-index:2;font:600 10.5px/1 Manrope,sans-serif;color:rgba(246,234,208,.85);background:rgba(0,0,0,.35);padding:3px 7px;border-radius:8px;letter-spacing:.02em}
 .rv-pl .rv-cards{flex:1;min-width:0}
+
+/* кормёжка в итогах */
+.feed-best{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;padding:8px 12px;border-radius:12px;background:rgba(201,154,58,.12);box-shadow:inset 0 0 0 1px rgba(201,154,58,.45);font:600 13.5px/1.3 Manrope,sans-serif;color:#3a2a10}
+.feed-best .fb-cards{display:flex;gap:2px;margin-left:auto}
+.feed-best .fb-cards .card .cs{display:none}
+#superFeed{position:fixed;inset:0;z-index:58;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(40,20,0,.55),rgba(0,0,0,.75));animation:sfIn .35s ease-out}
+#superFeed.out{animation:sfOut .4s ease-in forwards}
+#superFeed .sf-box{position:relative;width:min(340px,88vw);padding:22px 16px 18px;border-radius:22px;text-align:center;color:#2a1a00;overflow:hidden;
+  background:linear-gradient(180deg,#fff3c4,#f0c75e 55%,#c8902a);box-shadow:0 0 0 3px #fff6d6,0 0 40px 10px rgba(255,210,100,.7),0 20px 50px rgba(0,0,0,.6);animation:sfPop .55s cubic-bezier(.2,1.6,.4,1)}
+#superFeed .sf-rays{position:absolute;inset:-60%;background:repeating-conic-gradient(rgba(255,255,255,.35) 0 10deg,transparent 10deg 20deg);animation:sfSpin 6s linear infinite;pointer-events:none}
+#superFeed .sf-t{position:relative;font:900 26px/1.05 Unbounded,Manrope,sans-serif;letter-spacing:.02em;color:#7a1c0c;text-shadow:0 2px 0 #fff6d6;animation:sfPulse .7s ease-in-out infinite alternate}
+#superFeed .sf-n{position:relative;margin-top:6px;font:700 17px/1.2 Manrope,sans-serif}
+#superFeed .sf-p{position:relative;margin-top:12px;font:800 15px/1.2 Manrope,sans-serif;color:#5a2a00}
+#superFeed .sf-cards{position:relative;height:96px;margin-top:12px;display:flex;justify-content:center}
+#superFeed .sf-c{position:relative;margin:0 -10px;animation:sfFly .7s cubic-bezier(.2,1.3,.4,1) both;animation-delay:calc(.25s + var(--i)*.12s);transform:rotate(calc((var(--i) - (var(--n) - 1)/2)*9deg))}
+#superFeed .sf-c .card{box-shadow:0 6px 14px rgba(0,0,0,.45)}
+@keyframes sfIn{from{opacity:0}to{opacity:1}}
+@keyframes sfOut{to{opacity:0;transform:scale(1.05)}}
+@keyframes sfPop{0%{transform:scale(.3) rotate(-8deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes sfSpin{to{transform:rotate(360deg)}}
+@keyframes sfPulse{from{transform:scale(1)}to{transform:scale(1.06)}}
+@keyframes sfFly{0%{opacity:0;translate:calc((var(--i) - (var(--n) - 1)/2)*90px) -260px;scale:.4;rotate:-200deg}70%{opacity:1}100%{opacity:1;translate:0 0;scale:1;rotate:0deg}}
+@media (prefers-reduced-motion:reduce){#superFeed .sf-rays,#superFeed .sf-t,#superFeed .sf-c{animation:none}}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208025959';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261208030806';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -855,7 +878,7 @@ function newDeal(){
   else if(G.special==='six')deck.splice(1,0,tc); // шестёрка — предпоследней
   else {const L=deck.length,sp=Math.max(1,Math.floor(L/6));const pos=Math.floor(L/2)-sp+Math.floor(Math.random()*(2*sp+1));deck.splice(Math.max(1,Math.min(L-1,pos)),0,tc);} // козырь — примерно в середину колоды
   G.deck=deck;G.taken=Array.from({length:n},()=>[]);G.tricks=Array(n).fill(0);
-  G.seen=new Set();G.lastDeal=null;G.trickWinner=-1;G.trumpDrawn=G.special==='ace';G.pendingReveal=false;G.events=[];G.firstTrump=tc;G.tmark=[];G.mustSpend={};
+  G.seen=new Set();G.lastDeal=null;G.trickWinner=-1;G.trumpDrawn=G.special==='ace';G.pendingReveal=false;G.events=[];G.firstTrump=tc;G.tmark=[];G.mustSpend={};G.bestFeed=null;
   startTrick((G.dealer+1)%n);
 }
 function startTrick(L){
@@ -925,6 +948,9 @@ function doStrengthen(cards){const t=G.trick,L=t.leader;t.circle++;removeCards(L
   t.plays.push({p:L,cards,down:false,circle:t.circle});unmarkT(cards);t.top={p:L,cards};cards.forEach(c=>G.seen.add(c.id));t.idx=1;advance();}
 function doDecline(){G.trick.declined=G.trick.leader;finishCircle();}
 function collectTrick(){const t=G.trick,w=t.top.p;
+  // кормёжка: очки, скинутые рубашкой вверх во взятку партнёра; запоминаем лучшую за раздачу
+  if(G.n===4&&!G.isSuper){const by={};for(const pl of t.plays)if(pl.down&&pl.p!==w&&G.teamOf[pl.p]===G.teamOf[w]){const b=by[pl.p]||(by[pl.p]={pts:0,cards:[]});b.pts+=sumPts(pl.cards);b.cards.push(...pl.cards);}
+    for(const k in by){const f=by[k];if(f.pts>0&&(!G.bestFeed||f.pts>G.bestFeed.pts))G.bestFeed={p:+k,w,pts:f.pts,cards:f.cards.map(c=>({s:c.s,r:c.r,id:c.id}))};}}
   // кто приберёг одиночный старший козырь в надежде на партнёра, а партнёр так и не спустил — в следующий раз спускает сам
   if(t.savers)for(const s of t.savers){const mate=G.active.find(x=>x!==s&&G.teamOf[x]===G.teamOf[s]);
     if(mate===undefined||!t.plays.some(pl=>pl.p===mate&&!pl.down))(G.mustSpend||(G.mustSpend={}))[s]=true;}
@@ -2161,7 +2187,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.1</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.2</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
@@ -2235,8 +2261,20 @@ function revealHTML(){
 }
 function setScore(team,v){const s=team.querySelector('.rv-score'),f=team.querySelector('.rv-fill');s.textContent=v;
   f.style.width=Math.min(100,v/120*100)+'%';f.classList.toggle('win',v>=61);}
+// кормёжка раздачи: от 30 очков за одну взятку — «супер-кормёжка» (баннер с фанфарами и вылетом карт), иначе — скромная строка «лучшая кормёжка»
+function feedHTML(){const f=G&&G.bestFeed;if(!f||f.pts<=0||f.pts>=30)return '';
+  return `<div class="feed-best">🍽 Лучшая кормёжка — <b>${NAMES[f.p]}</b> → ${NAMES[f.w]}: <b>${f.pts}</b> ${plural(f.pts,'очко','очка','очков')}<span class="fb-cards">${f.cards.map(c=>cardHTML(c,'xs')).join('')}</span></div>`;}
+function superFeed(){const f=G&&G.bestFeed;if(!f||f.pts<30)return;
+  const el=document.createElement('div');el.id='superFeed';
+  el.innerHTML=`<div class="sf-box"><div class="sf-rays"></div><div class="sf-t">СУПЕР-КОРМЁЖКА!</div><div class="sf-n">от <b>${NAMES[f.p]}</b></div>
+    <div class="sf-cards">${f.cards.map((c,i)=>`<div class="sf-c" style="--i:${i};--n:${f.cards.length}">${cardHTML(c,'')}</div>`).join('')}</div>
+    <div class="sf-p">+${f.pts} ${plural(f.pts,'очко','очка','очков')} партнёру ${NAMES[f.w]}</div></div>`;
+  document.body.appendChild(el);
+  try{SND.win();setTimeout(()=>SND.win(),260);setTimeout(()=>SND.pop(),620);}catch(e){}
+  confetti(110);setTimeout(()=>confetti(60),700);
+  const close=()=>{el.classList.add('out');setTimeout(()=>el.remove(),400);};el.addEventListener('click',close);setTimeout(close,4200);}
 function openResult(html){
-  openModal(revealHTML()+`<div id="resPart" class="res-hidden">${html}</div>`);
+  openModal(feedHTML()+revealHTML()+`<div id="resPart" class="res-hidden">${html}</div>`);superFeed();
   // карты итогов растягиваем на всю ширину строки игрока: нахлёст считаем по месту
   $('modal').querySelectorAll('.rv-cards').forEach(el=>{const cs=el.querySelectorAll('.card'),n=cs.length;if(n<2)return;
     const W=el.clientWidth,cw=cs[0].offsetWidth;if(!W||!cw)return;el.style.setProperty('--ov',Math.min(4,(W-cw)/(n-1)-cw).toFixed(1)+'px');});
@@ -2795,7 +2833,7 @@ function makeView(s,spec){const n=G.n,Rt=p=>(p==null||p<0)?p:((p-s+n)%n);
   v.trick=t?{declined:t.declined>=0?Rt(t.declined):-1,leader:Rt(t.leader),actors:t.actors.map(Rt),idx:t.idx,N:t.N,circle:t.circle,maxN:t.maxN,signal:t.sigObs>=0?Rt(t.sigObs):-1,sigObs:t.sigObs>=0?Rt(t.sigObs):-1,
     plays:t.plays.map(pl=>({p:Rt(pl.p),down:pl.down,circle:pl.circle,lead:!!pl.lead,cards:pl.down&&(spec||pl.p!==s)?pl.cards.map(()=>X):pl.cards})),
     top:t.top?{p:Rt(t.top.p),cards:t.top.cards}:null,folded:t.folded?[...t.folded].map(Rt):[]}:null;
-  v.tmark=(G.tmark||[]).map(m=>Object.assign({},m,{p:Rt(m.p)}));v.trumpEv=G.trumpEv?Object.assign({},G.trumpEv,{p:Rt(G.trumpEv.p)}):null;
+  v.tmark=(G.tmark||[]).map(m=>Object.assign({},m,{p:Rt(m.p)}));v.bestFeed=G.bestFeed&&endPh?Object.assign({},G.bestFeed,{p:Rt(G.bestFeed.p),w:Rt(G.bestFeed.w)}):null; // скинутые карты кормёжки — только после раздачиv.trumpEv=G.trumpEv?Object.assign({},G.trumpEv,{p:Rt(G.trumpEv.p)}):null;
   v.names=bySeat(NAMES.map((x,i)=>i===0?esc((N.seats[0]&&N.seats[0].name)||'Ведущий'):x));v.series={mode:series.mode,wins:byTeam(series.wins)};
   v.acks=[...N.acks].map(Rt);v.dacks=[...N.dacks].map(Rt);v.bots=bySeat([...Array(n).keys()].map(p=>!!N.botSeat[p]));v.hum=bySeat([...Array(n).keys()].map(p=>p===0||N.isHuman(p)));v.tw=TW.go?Math.max(0,Math.ceil(TW.left)):0;v.off=bySeat(N.seats.slice(0,n).map((x,p)=>!!(x&&x.uid&&(x.online===false||N.botSeat[p]))));
   v.netPause=G.netPause?{p:Rt(G.netPause.p),until:G.netPause.until}:null;
@@ -2834,7 +2872,7 @@ function rotateState(d,k){const g=d.G,n=g.n,R1=p=>(typeof p!=='number'||p<0)?p:(
   for(const f of ['eliminated','lastTaker','dealer','turn','trickWinner'])if(typeof g[f]==='number')g[f]=R1(g[f]);
   for(const f of ['hands','taken','tricks','traits','levels'])if(Array.isArray(g[f]))g[f]=perm(g[f]);
   (g.events||[]).forEach(e=>{if(typeof e.p==='number')e.p=R1(e.p);});(g.tmark||[]).forEach(m=>m.p=R1(m.p));
-  if(g.trumpEv&&typeof g.trumpEv.p==='number')g.trumpEv.p=R1(g.trumpEv.p);if(g.netPause)g.netPause.p=R1(g.netPause.p);
+  if(g.trumpEv&&typeof g.trumpEv.p==='number')g.trumpEv.p=R1(g.trumpEv.p);if(g.bestFeed){g.bestFeed.p=R1(g.bestFeed.p);g.bestFeed.w=R1(g.bestFeed.w);}if(g.netPause)g.netPause.p=R1(g.netPause.p);
   if(g.mustSpend){const o={};for(const x in g.mustSpend)o[R1(+x)]=g.mustSpend[x];g.mustSpend=o;}
   g.trick=rotT(g.trick);g.lastTrick=null;g.lastMyDown=[];
   if(d.series){for(const f of ['bots','traits'])if(Array.isArray(d.series[f])){const full=perm([null,...d.series[f]]);d.series[f]=full.slice(1);}}
