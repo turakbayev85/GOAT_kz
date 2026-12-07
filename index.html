@@ -88,7 +88,7 @@ body.nogame #board>*,body.nogame #hand,body.nogame #msg,body.nogame #controls,bo
 #hand.wait .card{filter:brightness(.88)}
 #bottom{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px 10px}
 #controls{flex:1;display:flex;gap:8px;justify-content:center;min-height:48px}
-#chatBtn{flex:none;width:48px;height:48px;border-radius:12px;display:grid;place-items:center;padding:0}
+#chatBtn,#lastBtn{flex:none;width:48px;height:48px;border-radius:12px;display:grid;place-items:center;padding:0}
 .btn{flex:1;min-width:0;max-width:180px;height:48px;border-radius:12px;border:0;padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 15px Manrope,system-ui,sans-serif;background:#f4efe2;color:var(--wood);box-shadow:0 3px 0 rgba(0,0,0,.35)}
 .btn.gold{background:var(--gold)}
 .btn.ghost{background:rgba(0,0,0,.25);color:#f4efe2;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
@@ -743,8 +743,6 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 #toast.ui{z-index:70!important}
 
 /* «👁 прошлая» и её окно */
-#lastBtn{position:fixed;z-index:12;border:0;border-radius:12px;padding:6px 10px;font:700 12.5px/1 Manrope,sans-serif;color:#f6ead0;background:rgba(0,0,0,.45);box-shadow:inset 0 0 0 1px rgba(233,191,85,.5);cursor:pointer}
-#lastBtn:active{background:rgba(0,0,0,.65)}
 #lastPop{position:fixed;inset:0;z-index:48;display:grid;place-items:center;background:rgba(0,0,0,.35);padding:18px}
 #lastPop .lp-box{background:linear-gradient(180deg,rgba(14,48,32,.97),rgba(6,24,15,.97));color:#f6ead0;border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 1.5px #c99a3a,0 12px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;gap:8px;max-width:340px;width:100%}
 #lastPop .lp-row{display:flex;align-items:center;gap:8px}
@@ -754,9 +752,16 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 #lastPop .lp-d,#lastPop .lp-x{color:#c9b78c;font-size:12px}
 #lastPop .lp-x{text-align:center}
 #lastPop .lp-dim{opacity:.55}
+#lastBtn{width:48px!important;height:48px!important}
+/* два действия + кнопки внизу: ужимаем отступы и шрифт, чтобы надписи помещались целиком */
+#bottom:has(#controls .btn+.btn){gap:5px;padding-left:6px;padding-right:6px}
+#bottom:has(#controls .btn+.btn) #controls{gap:5px}
+#bottom:has(#controls .btn+.btn) #controls .btn{padding-left:4px!important;padding-right:4px!important;font-size:14px!important;letter-spacing:-.02em;min-width:0}
+#bottom:has(#controls .btn+.btn):has(#peekBtn:not(.hidden)) #controls .btn{font-size:13px!important}
+#bottom:has(#controls .btn+.btn):has(#peekBtn:not(.hidden)):has(#lastBtn:not(.hidden)) :is(#peekBtn,#chatBtn,#lastBtn){width:42px!important;height:42px!important}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208012327';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261208014616';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -791,7 +796,7 @@ chk();document.addEventListener('visibilitychange',function(){var o=document.get
   <div id="tline" class="hidden"><div class="tbar"><div class="tfill"></div></div><span id="tsec">20 с</span><button id="tplus">+10 с</button></div>
   <div id="msg"></div>
   <div id="hand"></div>
-  <div id="bottom"><div id="meAv"></div><button class="ib hidden" id="peekBtn" aria-label="Мои скинутые карты">👁</button><button class="ib" id="chatBtn" aria-label="Реплики"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5h16v10H9l-5 4z" fill="currentColor"/></svg></button><div id="controls"></div></div>
+  <div id="bottom"><div id="meAv"></div><button class="ib hidden" id="peekBtn" aria-label="Мои скинутые карты">👁</button><button class="ib" id="chatBtn" aria-label="Реплики"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 5h16v10H9l-5 4z" fill="currentColor"/></svg></button><button class="ib hidden" id="lastBtn" aria-label="Прошлая взятка" title="Прошлая взятка"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 3.8v4.4h4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="controls"></div></div>
 </div>
 <div id="toast" class="hidden"></div>
 <div id="phrases" class="hidden"></div>
@@ -1586,9 +1591,8 @@ function setHold(v){if(HOLD===v)return;HOLD=v;if(NET.role!=='local'&&NET.sendHol
 // «👁 прошлая»: снимок последней взятки (как лежала на столе)
 let LASTTR=null;
 function lastTrickSnap(){if(!G||!G.trick||!G.trick.plays)return;LASTTR={w:G.trickWinner,plays:G.trick.plays.map(x=>({p:x.p,down:x.down,cards:x.cards.map(c=>({...c})),circle:x.circle}))};updLastBtn();}
-function updLastBtn(){let b=$('lastBtn');if(!G||!LASTTR){if(b)b.remove();return;}
-  if(!b){b=document.createElement('button');b.id='lastBtn';b.type='button';b.innerHTML='👁 прошлая';b.addEventListener('click',e=>{e.stopPropagation();showLastTrick();});document.body.appendChild(b);}
-  const d=$('deck');if(d){const r=d.getBoundingClientRect();b.style.left=Math.max(6,r.left)+'px';b.style.top=(r.bottom+(G.deck&&G.deck.length?20:8))+'px';}}
+function updLastBtn(){const b=$('lastBtn');if(!b)return;b.classList.toggle('hidden',!(G&&LASTTR));
+  if(!b.dataset.on){b.dataset.on='1';b.addEventListener('click',e=>{e.stopPropagation();showLastTrick();});}}
 function showLastTrick(){if(!LASTTR)return;let c=$('lastPop');if(c)c.remove();c=document.createElement('div');c.id='lastPop';
   const rows=LASTTR.plays.filter(x=>x.cards.length).map(x=>`<div class="lp-row"><span class="lp-who" style="color:${PC(x.p)}">${NAMES[x.p]}${x.circle>1?' <small>2-й круг</small>':''}</span><span class="lp-cards">${x.down&&x.p!==0?x.cards.map(()=>backHTML('xs')).join(''):x.cards.map(k=>cardHTML(k,'xs'+(x.down?' lp-dim':''))).join('')}</span>${x.down?'<small class="lp-d">скинул</small>':''}</div>`).join('');
   c.innerHTML=`<div class="lp-box"><b>Прошлая взятка · забрал ${NAMES[LASTTR.w]}</b>${rows}<small class="lp-x">нажмите, чтобы закрыть</small></div>`;
@@ -2123,7 +2127,7 @@ function openCrop(img){scr('crop',()=>showSettings());const V=260;
   $('cropZ').addEventListener('input',e=>zoomTo(1+e.target.value/100*5));
   $('cropOk').addEventListener('click',()=>{const o=document.createElement('canvas');o.width=o.height=128;const ox2=o.getContext('2d'),k=128/V;
     ox2.drawImage(img,ox*k,oy*k,img.width*sc()*k,img.height*sc()*k);ST.avatar=o.toDataURL('image/jpeg',.85);saveST();showSettings();if(G)render();});}
-function quitLocal(){LASTTR=null;const lb=$('lastBtn');if(lb)lb.remove();clearTimeout(timer);stopTimer();stopTrickWait();TW.go=null;TW.done='';setPaused(false);trumpHold=null;
+function quitLocal(){LASTTR=null;const lb=$('lastBtn');if(lb)lb.classList.add('hidden');clearTimeout(timer);stopTimer();stopTrickWait();TW.go=null;TW.done='';setPaused(false);trumpHold=null;
   if(NET.role==='local')clearSave();G=null;series=null;sel=[];
   ['seat-top','seat-left','seat-right','table','hand','controls','msg','trumpBox','deck','banks','penBox','dnp-left','dnp-right','dnp-top','myDown'].forEach(id=>{const e=$(id);if(e)e.innerHTML='';});
   ['seat-top','seat-left','seat-right'].forEach(id=>{const e=$(id);if(e)e.className='seat empty';});const ma=$('meAv');if(ma)ma.innerHTML='';
