@@ -778,9 +778,10 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 
 .rv-cards .card .crs{font-size:1.4em;line-height:.9;display:inline-block;margin-left:-.05em}
 #lastPop .card .crs{font-size:1.45em;line-height:.9;display:inline-block;margin-left:-.05em}
+.gver{position:absolute;top:8px;right:12px;z-index:2;font:600 10.5px/1 Manrope,sans-serif;color:rgba(246,234,208,.85);background:rgba(0,0,0,.35);padding:3px 7px;border-radius:8px;letter-spacing:.02em}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208024620';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261208024936';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -2159,7 +2160,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.0</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
