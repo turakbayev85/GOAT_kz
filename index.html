@@ -779,9 +779,10 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 .rv-cards .card .crs{font-size:1.4em;line-height:.9;display:inline-block;margin-left:-.05em}
 #lastPop .card .crs{font-size:1.45em;line-height:.9;display:inline-block;margin-left:-.05em}
 .gver{position:absolute;top:8px;right:12px;z-index:2;font:600 10.5px/1 Manrope,sans-serif;color:rgba(246,234,208,.85);background:rgba(0,0,0,.35);padding:3px 7px;border-radius:8px;letter-spacing:.02em}
+.rv-pl .rv-cards{flex:1;min-width:0}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208024936';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261208025959';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -1602,10 +1603,10 @@ function updTrickBtn(){}
 (function(){const b=()=>document.getElementById('board');const on=e=>{if(!G||G.phase!=='trickDone'||e.target.closest('#lastBtn,button,#hand'))return;setHold(true);};
   const off=()=>{if(HOLD)setHold(false);};
   document.addEventListener('pointerdown',e=>{if(b()&&b().contains(e.target))on(e);});['pointerup','pointercancel','blur'].forEach(t=>window.addEventListener(t,off));})();
-function trickPause(){const t=G&&G.trick;if(!t||!t.plays)return 1.5;
+function trickPause(){const t=G&&G.trick;if(!t||!t.plays)return 1;
   const lead=t.plays[0],up=t.plays.filter(x=>!x.down),pts=t.plays.reduce((a,x)=>a+sumPts(x.cards),0);
   const trumped=lead&&!lead.cards.some(isTrump)&&up.some(x=>x!==lead&&x.cards.some(isTrump));
-  return (t.circle>1||trumped||pts>=20)?3:1.5;}
+  return (t.circle>1||trumped||pts>=20)?2:1;}
 // удержание: палец на столе — взятка не уходит; в онлайне держит стол у всех
 const myNick0=()=>ST.nick||'';let HOLD=false;const holdingNow=()=>HOLD||!!(NET.holdOn&&NET.holdOn());
 function setHold(v){if(HOLD===v)return;HOLD=v;if(NET.role!=='local'&&NET.sendHold)NET.sendHold(v);renderControls();}
@@ -2160,7 +2161,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.0</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.1</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
@@ -2236,6 +2237,9 @@ function setScore(team,v){const s=team.querySelector('.rv-score'),f=team.querySe
   f.style.width=Math.min(100,v/120*100)+'%';f.classList.toggle('win',v>=61);}
 function openResult(html){
   openModal(revealHTML()+`<div id="resPart" class="res-hidden">${html}</div>`);
+  // карты итогов растягиваем на всю ширину строки игрока: нахлёст считаем по месту
+  $('modal').querySelectorAll('.rv-cards').forEach(el=>{const cs=el.querySelectorAll('.card'),n=cs.length;if(n<2)return;
+    const W=el.clientWidth,cw=cs[0].offsetWidth;if(!W||!cw)return;el.style.setProperty('--ov',Math.min(4,(W-cw)/(n-1)-cw).toFixed(1)+'px');});
   const teams=[...$('modal').querySelectorAll('.rv-team')];
   const queues=teams.map(t=>[...t.querySelectorAll('.card[data-v]')].filter(c=>+c.dataset.v>0));
   const totals=teams.map(()=>0);
