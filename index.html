@@ -767,13 +767,19 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 #trumpBox .tb-stack .card:not(.tb-old){position:relative;z-index:1}
 #trumpBox.second{box-shadow:inset 0 0 0 1.5px #4fd1a0,inset 0 0 0 4px rgba(0,0,0,.25),0 6px 14px rgba(0,0,0,.45),0 0 12px rgba(79,209,160,.35)!important}
 #trumpBox.second .tl{color:#7ee8c0!important}
+
+/* мелкие карты (итоги раздачи, прошлая взятка): без второй большой масти — крупнее номинал и масть в углу */
+.rv-cards .card .cs,#lastPop .card .cs{display:none!important}
+.rv-cards .card .cr{font-size:11.5px!important;line-height:1.02!important;left:1.5px!important;top:2px!important;letter-spacing:-.07em;font-weight:800!important}
+#lastPop .card.xs .cr{font-size:14px!important;line-height:1.02!important;left:3px!important;top:3px!important;letter-spacing:-.06em;font-weight:800!important}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208020837';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261208022528';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
-<meta http-equiv="Cache-Control" content="no-cache"><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<meta http-equiv="Cache-Control" content="no-cache">
+<script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});</script><script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -2346,6 +2352,7 @@ async function connect(){if(db)return true;
     return true;}
   catch(e){console.error(e);db=null;netErr(e,'вход');return false;}}
 function netErr(e,where){const c=String((e&&(e.code||e.message))||e||'');
+  if(!navigator.onLine||typeof firebase==='undefined'&&!/[?&]mock/.test(location.search)){openModal(`<h2>Нет интернета</h2><p>Онлайн-игра с друзьями сейчас недоступна. С ботами можно играть и без сети.</p><div class="col"><button class="btn" data-a="menu">В меню</button></div>`);return;}
   const hint=/admin-restricted|operation-not-allowed/.test(c)?'В Firebase не включён анонимный вход: Authentication → Sign-in method → Anonymous → Enable.'
     :/PERMISSION_DENIED|permission/i.test(c)?'База отклонила запрос: не опубликованы правила. Realtime Database → Rules → вставить database.rules.json → Publish.'
     :/unauthorized-domain|domain/i.test(c)?'Домен не разрешён: Authentication → Settings → Authorized domains → добавить turakbayev85.github.io.'
@@ -2532,7 +2539,7 @@ function afterJoin(){
     if(prev&&G)for(const k in v)if(!prev[k]&&k!==N.uid)showToast(`👁 ${esc(v[k].name||'Кто-то')} смотрит игру`,null,2000);
     if(N.isHost){hostPublishSoon();hostIndex();}if(N.meta&&N.meta.status==='lobby')renderLobby();});
   N.hadMeta=false;N.actOn=false;
-  R('meta').on('value',s=>{const v=s.val();if(!v){if(N.hadMeta&&!N.leaving&&!N.isHost){N.meta={status:'closed'};onRoom();}return;}N.hadMeta=true;N.meta=v;N.isHost=v.host===N.uid;if(N.isHost)listenActs();onRoom();});
+  R('meta').on('value',s=>{const v=s.val();if(!v){if(N.hadMeta&&!N.leaving&&!N.isHost){N.meta={status:'closed'};onRoom();}return;}N.hadMeta=true;N.meta=v;if(v.host===N.uid)listenActs();onRoom();});
   R('seats').on('value',s=>{const v=s.val()||{};N.seats=[0,1,2,3].map(i=>v[i]||null);N.seatsLoaded=true;onRoom();});
   R('chat').on('child_added',s=>{const m=s.val();if(!m||m.uid===N.uid||db.now()-m.t>15000)return;showChat(m);});
 
@@ -2561,18 +2568,19 @@ N.avatar=p=>{if(!G||!N.code)return null;const n=G.n,s=N.role==='host'?0:Math.max
   const a=st&&st.uid&&!(G.bots&&G.bots[p])?st.av:null;return a&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(a)?a:null;};
 function presence(){const i=N.seats.findIndex(x=>x&&x.uid===N.uid);
   if(i>=0&&!N.leaving&&(N.seats[i].av||null)!==myAv())R('seats/'+i+'/av').set(myAv()); // аватар видят все за столом
-  if(i===N.mySeat){if(i>=0&&N.seats[i].online===false&&!N.leaving){R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}return;}
+  if(i===N.mySeat){if(i>=0&&N.seats[i].online===false&&!N.leaving&&!document.hidden){R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}return;}
   if(N.mySeat>=0)try{R('seats/'+N.mySeat+'/online').onDisconnect().cancel();}catch(e){}
   N.mySeat=i;if(i>=0){if(N.seats[i].online!==true)R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}}
 function hostOffBanner(){let el=$('hostoff');const on=!N.isHost&&N.code&&N.meta&&N.meta.status==='play'&&N.seats[0]&&N.seats[0].online===false;
   if(!on){if(el)el.remove();return;}
   if(!el){el=document.createElement('div');el.id='hostoff';document.body.appendChild(el);}
-  el.innerHTML=`<div><b>Ведущий не в сети</b><br>${esc(N.seats[0].name||'Ведущий')} свернул игру или потерял связь. Игра идёт на его телефоне — как только он вернётся, продолжится с того же места.</div>`;}
+  el.innerHTML=`<div><b>Ведущий не в сети</b><br>${esc(N.seats[0].name||'Ведущий')} свернул игру или потерял связь. Если он не вернётся за полминуты, стол примет следующий игрок — партия продолжится с того же места.</div>`;}
 function onRoom(){if(!N.meta)return;
   if(N.meta.status==='closed'&&!N.isHost){const c=N.code;cleanup();saveRoom(null);openModal(`<h2>Стол закрыт</h2><p>Ведущий закончил игру за столом ${esc(c||'')}.</p><div class="col"><button class="btn" data-a="menu">В главное меню</button></div>`);return;}
   if(N.leaving)return;
-  {const was=N.isHost;N.isHost=N.meta.host===N.uid;if(N.isHost&&!was)LOG('host',{p:0,note:'стал ведущим'});}
-  presence();syncView();hostOffBanner();if(N.isHost)hostIndex();
+  {const was=N.isHost;N.isHost=N.meta.host===N.uid;if(N.isHost&&!was){LOG('host',{p:0,note:'стал ведущим'});if(N.meta.status==='play'&&N.role!=='host'){listenActs();restoreHost();}}
+   if(was&&!N.isHost&&N.role==='host')demoteHost();}
+  presence();syncView();hostOffBanner();watchHost();if(N.isHost)hostIndex();
   if(N.isHost&&N.meta.status==='lobby')checkReady();
   if(N.meta.status==='lobby')renderLobby();
   if(N.isHost&&N.role==='host')hostSeatsChanged();}
@@ -2792,11 +2800,48 @@ N.publish=()=>{if(N.role!=='host'||!G||!N.code)return;clearTimeout(pubT);
   if(Object.keys(N.watchers||{}).length)R('spec').set(JSON.stringify(makeView(0,true)));
   backupSoon();};
 let bkT=null;
-function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>{try{R('full').set(JSON.stringify({G:Object.assign({},G,{lastTrick:null}),series,names:NAMES,botSeat:N.botSeat},(k,v)=>v instanceof Set?{__set:[...v]}:v));}catch(e){}},1500);}
+function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>{try{R('full').set(JSON.stringify({G:Object.assign({},G,{lastTrick:null}),series,names:NAMES,botSeat:N.botSeat,uids:N.seats.slice(0,G.n).map(s=>s&&s.uid||null)},(k,v)=>v instanceof Set?{__set:[...v]}:v));}catch(e){}},1500);}
 async function restoreHost(){if(N.role==='host')return;const m=N.meta||(await R('meta').once('value')).val();if(!m||m.status!=='play')return;
   const raw=(await R('full').once('value')).val();if(!raw)return;
-  const d=JSON.parse(raw,(k,v)=>v&&v.__set?new Set(v.__set):v);G=d.G;series=d.series;NAMES=d.names;N.botSeat=d.botSeat||{};
-  setupSeatsFromNames();N.role='host';closeModal();resumeAfterLoad();}
+  const d=JSON.parse(raw,(k,v)=>v&&v.__set?new Set(v.__set):v);
+  const k=d.uids?d.uids.indexOf(N.uid):0;if(k>0)rotateState(d,k); // ведущим стал другой игрок — поворачиваем стол так, чтобы он был на месте 0
+  G=d.G;series=d.series;NAMES=d.names;N.botSeat=d.botSeat||{};
+  if(k>0){for(let p=0;p<G.n;p++){const s=N.seats[p];if(p===0)NAMES[0]=myName();else if(s&&s.uid)NAMES[p]=esc(s.name||NAMES[p]);}LOG('host',{p:0,note:'принял стол: ведущий пропал'});}
+  setupSeatsFromNames();N.role='host';TW.done='';TW.go=null;N.queue.length=0;N.busy=false;closeModal();resumeAfterLoad();if(k>0)showToast('Вы теперь ведущий — игра продолжается',null,2500);}
+// поворот полного состояния игры на k мест (новый ведущий оказывается на месте 0); команды упорядочиваются так же, как в видах игроков
+function rotateState(d,k){const g=d.G,n=g.n,R1=p=>(typeof p!=='number'||p<0)?p:((p-k+n)%n);
+  const perm=a=>{if(!Array.isArray(a))return a;const o=new Array(n).fill(null);a.forEach((v,p)=>{if(p<n)o[R1(p)]=v;});return o;};
+  const rotT=t=>{if(!t)return t;t.leader=R1(t.leader);if(t.actors)t.actors=t.actors.map(R1);if(t.plays)t.plays.forEach(pl=>pl.p=R1(pl.p));if(t.top)t.top.p=R1(t.top.p);
+    for(const f of ['sigObs','signal','declined'])if(typeof t[f]==='number')t[f]=R1(t[f]);if(t.folded)t.folded=new Set([...t.folded].map(R1));return t;};
+  // команды: состав поворачиваем, порядок — по младшему месту (команда нового ведущего первая)
+  const tOrd=g.teams.map((t,i)=>({i,m:t.map(R1).sort((a,b)=>a-b)})).sort((a,b)=>a.m[0]-b.m[0]),byTeam=a=>Array.isArray(a)?tOrd.map(x=>a[x.i]):a;
+  g.teams=tOrd.map(x=>x.m);g.teamOf=[];g.teams.forEach((tm,ti)=>tm.forEach(p=>g.teamOf[p]=ti));
+  g.pen=byTeam(g.pen);g.history=(g.history||[]).map(h=>Object.assign({},h,{pts:byTeam(h.pts),pens:byTeam(h.pens)}));
+  if(g.lastDeal){g.lastDeal.pts=byTeam(g.lastDeal.pts);if(g.lastDeal.pens)g.lastDeal.pens=byTeam(g.lastDeal.pens);if(typeof g.lastDeal.w==='number')g.lastDeal.w=R1(g.lastDeal.w);}
+  if(d.series&&d.series.wins)d.series.wins=byTeam(d.series.wins);
+  g.active=(g.active||[]).map(R1);if(g.places)g.places=g.places.map(R1);
+  for(const f of ['eliminated','lastTaker','dealer','turn','trickWinner'])if(typeof g[f]==='number')g[f]=R1(g[f]);
+  for(const f of ['hands','taken','tricks','traits','levels'])if(Array.isArray(g[f]))g[f]=perm(g[f]);
+  (g.events||[]).forEach(e=>{if(typeof e.p==='number')e.p=R1(e.p);});(g.tmark||[]).forEach(m=>m.p=R1(m.p));
+  if(g.trumpEv&&typeof g.trumpEv.p==='number')g.trumpEv.p=R1(g.trumpEv.p);if(g.netPause)g.netPause.p=R1(g.netPause.p);
+  if(g.mustSpend){const o={};for(const x in g.mustSpend)o[R1(+x)]=g.mustSpend[x];g.mustSpend=o;}
+  g.trick=rotT(g.trick);g.lastTrick=null;g.lastMyDown=[];
+  if(d.series){for(const f of ['bots','traits'])if(Array.isArray(d.series[f])){const full=perm([null,...d.series[f]]);d.series[f]=full.slice(1);}}
+  d.names=perm(d.names);const bs={};for(const x in (d.botSeat||{}))bs[R1(+x)]=d.botSeat[x];d.botSeat=bs;}
+// ---------- передача роли ведущего: ведущий пропал больше чем на 35 с — стол принимает следующий живой игрок ----------
+let toT=null;
+function watchHost(){const off=!N.isHost&&N.code&&N.meta&&N.meta.status==='play'&&N.seats[0]&&N.seats[0].uid&&N.seats[0].online===false&&!N.spec;
+  if(!off){if(toT){clearTimeout(toT);toT=null;}return;}
+  if(toT)return;toT=setTimeout(()=>{toT=null;tryTakeover();},35000);}
+async function tryTakeover(){if(N.isHost||!N.meta||N.meta.status!=='play'||!N.seats[0]||N.seats[0].online!==false||N.leaving)return;
+  const n=G&&G.n||+(N.meta.mode||'4')[0];
+  const cand=N.seats.slice(1,n).map((s,i)=>({s,i:i+1})).filter(x=>x.s&&x.s.uid&&x.s.online===true);if(!cand.length||cand[0].s.uid!==N.uid)return; // принимает первый по порядку живой игрок
+  const k=cand[0].i,up={'meta/host':N.uid};for(let i=0;i<n;i++){const s=N.seats[i];up['seats/'+((i-k+n)%n)]=s?Object.assign({},s,i===k?{online:true}:{}):null;}
+  try{N.takingOver=true;await R().update(up);LOG('host',{p:0,note:'ведущий пропал — стол принял '+myNick()});}
+  catch(e){N.takingOver=false;console.warn('takeover',e);showToast('Не удалось принять стол: обновите правила базы',null,2500);}}
+// бывший ведущий вернулся, а стол уже ведёт другой — становимся обычным игроком
+function demoteHost(){N.role='client';try{R('act').off();}catch(e){}N.actOn=false;clearTimeout(timer);try{stopTrickWait();}catch(e){}TW.go=null;clearTimeout(pubT);clearTimeout(bkT);
+  if(N.wait){clearTimeout(N.wait.t);N.wait=null;}N.queue.length=0;N.busy=false;showToast('Стол ведёт другой игрок — вы продолжаете как игрок',null,2600);}
 function setupSeatsFromNames(){const n=G.n;SEATS=n===2?{0:'bottom',1:'top'}:n===3?{0:'bottom',1:'left',2:'right'}:{0:'bottom',1:'left',2:'top',3:'right'};}
 function resumeAfterLoad(){const t=G.trick;if(t&&t.top){const ids=t.top.cards.map(c=>c.id).join();const m=[...t.plays].reverse().find(pl=>!pl.down&&pl.p===t.top.p&&pl.cards.map(c=>c.id).join()===ids);if(m)t.top.cards=m.cards;}
   trumpHidden=false;dealing=false;sel=[];prevPlays=t?t.plays.length:0;prevHand=new Set(G.hands[0].map(c=>c.id));prevCounts=G.hands.map(h=>h.length);
