@@ -737,6 +737,10 @@ html[data-deck]:not([data-deck=classic]) .dnp .card,html[data-deck]:not([data-de
 .modal.start .btn.done{border-radius:16px!important;background:linear-gradient(180deg,#2f8a55,#1d6138)!important;color:#fff!important}
 .modal.start .wait-host{color:#d9c79c;opacity:1}
 .modal.start .menu-row .btn.btn.btn.btn{color:#ecd9a6!important;background:rgba(255,255,255,.04)!important;box-shadow:inset 0 0 0 1px rgba(233,191,85,.45)!important;border-radius:14px!important}
+
+/* меню и окна — поверх всех игровых анимаций (раздача, переворот козыря, реплики, всплывашки) */
+#overlay{z-index:50!important}
+#toast.ui{z-index:70!important}
 </style>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -948,13 +952,20 @@ function spinLead(p){if(chain()||G.n!==4)return null;const h=G.hands[p];if(!stro
 function tr(p){return (G.traits&&G.traits[p])||'balanced';}
 const MULTI_BONUS={balanced:.8,cautious:.4,aggressive:1.3,feeder:.8,combo:4};
 function aiLeadChoice(p,all){const hand=G.hands[p],maxN=G.trick.maxN,m=hand.length;let best=null,bs=-1e9;const list=[];
+  // «крутить»: старший на данный момент козырь бережём для второго круга, а заходим любой другой картой — так взятка соберёт больше карт.
+  // Исключение: остальные карты — одной масти или одного номинала и вместе дают сильное комбо: тогда сначала сам козырь, потом комбо.
+  const sureTr=hand.filter(c=>isTrump(c)&&isSure(c,p)),rest=hand.filter(c=>!sureTr.includes(c));
+  const comboRest=rest.length>=2&&rest.length<=maxN&&(rest.every(c=>c.s===rest[0].s)||rest.every(c=>c.r===rest[0].r))&&(rest.length>=3||sumPts(rest)>=15);
+  const spin=sureTr.length>0&&rest.length>0&&!comboRest&&!(G._nospin&&G._nospin[p]); // _nospin — только для тестов
   for(let mask=1;mask<(1<<m);mask++){
     const set=hand.filter((_,i)=>mask&(1<<i));
     if(set.length>maxN)continue;
     if(!(set.every(c=>c.s===set[0].s)||set.every(c=>c.r===set[0].r)))continue;
     const pts=sumPts(set),sure=set.every(c=>isSure(c,p));let s;
-    const hasTrumpHigh=set.some(c=>isTrump(c)&&c.r>=7);
-    if(sure&&hasTrumpHigh&&G.deck.length>0)s=12+set.length; // сильный козырь бережём для второго круга
+    const hasTrumpHigh=set.some(c=>isTrump(c)&&c.r>=7),hasSureTr=set.some(c=>sureTr.includes(c));
+    if(sure&&(hasTrumpHigh||hasSureTr)&&G.deck.length>0&&rest.length>0&&!(G._nospin&&G._nospin[p]))s=12+set.length; // весь матч: старший на данный момент козырь бережём для второго круга — заходим другой картой
+    else if(sure&&hasSureTr&&G.deck.length===0&&spin)s=12+set.length; // в конце — крутим: заходим другой картой, козырь — во втором круге
+    else if(sure&&hasSureTr&&G.deck.length===0&&comboRest&&set.length===1)s=300; // остальное — комбо: сначала козырь, затем комбо
     else if(sure)s=pts>0?100+pts*2+set.length:25+set.length;
     else if(set.length===1&&canSignal(p,set[0]))s=90+pts;
     else if(set.length===1&&isSignal(set,m))s=-50; // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
@@ -987,6 +998,11 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
   const sets=beatingSets(hand,top.cards);
   if(!sets.length)return {cards:lowest(hand,N),down:true};
   const best=cheapest(sets),trumpUse=best.some(isTrump);
+  // сильный бот: соперник зашёл двумя сильными картами, чтобы собрать по 4 карты — не даём ему второй круг:
+  // скидываем две пустые, если наш ответ можно перебить (вдруг его партнёр не станет бить своего)
+  if(lvl(p)==='hard'&&!chain()&&N>=2&&t.circle===1&&top.p===t.leader&&G.teamOf[t.leader]!==G.teamOf[p]&&!(G._nodef&&G._nodef[p])&&
+     top.cards.every(c=>isTrump(c)||c.r>=6)&&!sets.some(s=>s.every(c=>isSure(c,p)))&&G.hands[t.leader].length>=N)
+    return {cards:lowest(hand,N),down:true};
   // Соперник подал сигнал: у него старший козырь. Бьём только тем, что не перебить, иначе скидываем пустые карты
   if(sigTheirs){const sure=sets.filter(s=>s.every(c=>isSure(c,p)));
     return sure.length?{cards:cheapest(sure),down:false}:{cards:lowest(hand,N),down:true};}
@@ -1003,8 +1019,11 @@ function aiStrengthenChoice(L){if(!canStrengthen())return null;const sets=beatin
   if(tr(L)==='aggressive'&&G.teamOf[G.trick.top.p]!==G.teamOf[L])return best; // рисковый всегда крутит круг дальше
   if(tr(L)==='cautious'&&best.some(isTrump)&&tableVal()<6&&G.deck.length>0)return null;
   if(G.trick.signal===L&&G.teamOf[G.trick.top.p]!==G.teamOf[L]){const sure=sets.filter(s=>s.every(c=>isSure(c,L)));return sure.length?cheapest(sure):best;}
-  if(G.teamOf[G.trick.top.p]===G.teamOf[L]){ // партнёр держит взятку: крутим дальше, только если наш ответ не перебить
-    return best.every(c=>isSure(c,L))&&G.hands[L].length>best.length?best:null;}if(!best.some(isTrump)||tableVal()>=3||G.deck.length===0)return best;return null;}
+  if(G.teamOf[G.trick.top.p]===G.teamOf[L]){ // партнёр держит взятку
+    const sure=sets.filter(s=>s.every(c=>isSure(c,L)));
+    // партнёр нарочно перебил наш заход — значит, ждёт второго круга: перебиваем его, пока соперники ещё кладут карты (иначе козырь сменится и рука не сыграет)
+    if(!(G._nore&&G._nore[L])&&G.trick.plays.some(pl=>pl.p===G.trick.top.p&&!pl.down&&pl.circle===G.trick.circle&&pl.cards.length===G.trick.N))return sure.length?cheapest(sure):best;
+    return sure.length&&G.hands[L].length>cheapest(sure).length?cheapest(sure):null;}if(!best.some(isTrump)||tableVal()>=3||G.deck.length===0)return best;return null;}
 function lvl(p){return (G.levels&&G.levels[p])||G.level||'normal';}
 // ---- лёгкие боты: играют почти наугад
 function rnd(a){return a[Math.floor(Math.random()*a.length)];}
@@ -1060,7 +1079,7 @@ function actAI(p){
   else if(G.phase==='respond'){const r=aiRespondChoice(p);doRespond(p,r.cards,r.down);}
   else if(G.phase==='strengthen'){const s=aiStrengthenChoice(p);s?doStrengthen(s):doDecline();}
 }
-if(typeof module!=='undefined')module.exports={get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners};
+if(typeof module!=='undefined')module.exports={get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners,canSignal,isTrump,isSure};
 
 </script>
 <script>
@@ -1486,7 +1505,8 @@ function onNewDeal(){if(NET.role==='host')NET.publish();G.lastMyDown=null;trumpH
   const sp=G.special==='ace'?'<br>Туз! Лежит открытым на колоде, козырь не сменится. Штрафы ×'+dealMult():G.special==='six'?'<br>Шестёрка! Лежит предпоследней, козырь сменится на последней карте. Штрафы ×'+dealMult():'';
   trumpFlip(()=>{trumpHidden=false;render();resortHand();showToast(`Козырь — <b>${SUIT_NAME[G.trump]}</b>${sp}`,G.trumpCard,G.special?3000:1100);if(G.special)multPop();setTimeout(tick,G.special?3100:1200);});});}
 
-function showToast(html,card,ms=1400){const t=$('toast');t.innerHTML=(card?cardHTML(card):'')+`<div>${html}</div>`;t.classList.remove('hidden');
+function showToast(html,card,ms=1400){const t=$('toast');t.classList.toggle('ui',!G&&!$('overlay').classList.contains('hidden')); // подсказки в меню — поверх окна; игровые — под меню
+t.innerHTML=(card?cardHTML(card):'')+`<div>${html}</div>`;t.classList.remove('hidden');
   clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hidden'),ms);}
 
 function showEvents(){
@@ -1927,7 +1947,7 @@ $('modal').addEventListener('click',e=>{
   if(a==='online'){NET.openLobby();return;}
   if(a&&a.startsWith('net-')){NET.modalAct(a,b);return;}
   if(a==='settings')showSettings();
-  if(a==='bots'){showBots();return;}
+  if(a==='botsmenu'){showBots();return;}
   if(a==='online-na'){showToast('Онлайн-игра с друзьями — в Telegram: @GOAT_kz_bot',null,2400);return;}
   if(a==='deck'){ST.deck=b.dataset.v;saveST();applyTable();showSettings();if(G)render();return;}
   if(a==='bk'){ST.back=b.dataset.v;saveST();applyTable();showSettings();}
@@ -2052,7 +2072,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
-    <button class="choice bots" data-a="bots"><i>${ICON_BOT}</i><span>Играть с ботами<small>Пара на пару, каждый за себя, дуэль</small></span></button>
+    <button class="choice bots" data-a="botsmenu"><i>${ICON_BOT}</i><span>Играть с ботами<small>Пара на пару, каждый за себя, дуэль</small></span></button>
     <button class="choice net" data-a="${NET.avail?'online':'online-na'}"><i>${ICON_NET}</i><span>Играть с друзьями онлайн<small>${NET.avail?'Столы друзей и общий рейтинг':'Доступно в Telegram: @GOAT_kz_bot'}</small></span></button>
   </div>
   <div class="menu-row"><button class="btn" data-a="rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9.5 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Рейтинг</button><button class="btn" data-a="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M5.5 18.5l1.9-1.9M16.6 7.4l1.9-1.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Настройки</button><button class="btn" data-a="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5C6.5 4 9.5 4 12 5.8 14.5 4 17.5 4 20 5.5V19c-2.5-1.5-5.5-1.5-8 .3-2.5-1.8-5.5-1.8-8-.3z M12 5.8v13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Правила</button></div>`);$('modal').classList.add('start');
@@ -2236,9 +2256,13 @@ function reassert(){ // после обрыва связи или возврат
   if(i>=0){R('seats/'+i+'/online').set(true);R('seats/'+i+'/online').onDisconnect().set(false);}
   if(N.watchOn){R('watch/'+N.uid).set({name:myNick(),t:db.now()});R('watch/'+N.uid).onDisconnect().remove();}
   if(N.isHost){hostIndex();hostPublishSoon();if(G)tick();}else if(N.queue.length)pump();}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){reassert();LOG('vis',{p:0,note:'вернулся в приложение'});}else LOG('vis',{p:0,note:'свернул приложение'});});
+// свернул приложение — сразу сообщаем столу (раньше база узнавала об этом только через минуту, и у остальных игра «висела»)
+function markAway(){if(!db||!N.code||N.leaving)return;const i=N.seats.findIndex(x=>x&&x.uid===N.uid);if(i>=0)try{R('seats/'+i+'/online').set(false);}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){reassert();LOG('vis',{p:0,note:'вернулся в приложение'});}else{markAway();LOG('vis',{p:0,note:'свернул приложение'});}});
+window.addEventListener('pagehide',markAway);
 async function connect(){if(db)return true;
-  try{db=/[?&]mock/.test(location.search)?mockDB():fireDB();N.uid=await db.uid();
+  try{if(/[?&]mock/.test(location.search))window.__N=N; // только для тестов
+    db=/[?&]mock/.test(location.search)?mockDB():fireDB();N.uid=await db.uid();
     let was=null;db.ref('.info/connected').on('value',s=>{const v=s&&s.val&&s.val();if(v===true&&was===false){reassert();LOG('net',{p:0,note:'связь восстановлена'});}if(v===false&&was===true)LOG('net',{p:0,note:'связь пропала'});if(v!==null&&v!==undefined)was=v;});
     return true;}
   catch(e){console.error(e);db=null;netErr(e,'вход');return false;}}
@@ -2464,7 +2488,7 @@ function presence(){const i=N.seats.findIndex(x=>x&&x.uid===N.uid);
 function hostOffBanner(){let el=$('hostoff');const on=!N.isHost&&N.code&&N.meta&&N.meta.status==='play'&&N.seats[0]&&N.seats[0].online===false;
   if(!on){if(el)el.remove();return;}
   if(!el){el=document.createElement('div');el.id='hostoff';document.body.appendChild(el);}
-  el.innerHTML=`<div><b>Ведущий не в сети</b><br>${esc(N.seats[0].name||'Ведущий')} вылетел из игры. Ждём, когда он вернётся — игра продолжится с того же места.</div>`;}
+  el.innerHTML=`<div><b>Ведущий не в сети</b><br>${esc(N.seats[0].name||'Ведущий')} свернул игру или потерял связь. Игра идёт на его телефоне — как только он вернётся, продолжится с того же места.</div>`;}
 function onRoom(){if(!N.meta)return;
   if(N.meta.status==='closed'&&!N.isHost){const c=N.code;cleanup();saveRoom(null);openModal(`<h2>Стол закрыт</h2><p>Ведущий закончил игру за столом ${esc(c||'')}.</p><div class="col"><button class="btn" data-a="menu">В главное меню</button></div>`);return;}
   if(N.leaving)return;
@@ -2522,7 +2546,7 @@ function shareInvite(){const link=inviteLink(),text=`Садись за стол 
   if(navigator.share){navigator.share({title:'GOAT — Козёл',text,url:link}).catch(e=>{if(e&&e.name!=='AbortError')copyInvite(text,link);});return;}
   copyInvite(text,link);}
 function copyInvite(text,link){const all=text+'\n'+link;
-  const ok=()=>showToast('Ссылка скопирована — отправьте её друзьям',null,2200);
+  const ok=()=>{showToast('Ссылка скопирована — отправьте её друзьям',null,2200);const t=document.getElementById('toast');if(t)t.classList.add('ui');};
   try{if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(all).then(ok,()=>invitePop(all));return;}}catch(e){}
   invitePop(all);}
 function invitePop(all){let c=document.getElementById('invPop');if(c)c.remove();c=document.createElement('div');c.id='invPop';
@@ -2579,12 +2603,13 @@ function hostStart(){setTimeout(()=>LOG('start',{note:'игра началась
 function hostSeatsChanged(){ // кто-то отвалился или вернулся
   if(!G)return;for(let p=1;p<G.n;p++){const s=N.seats[p];if(!s||!s.uid)continue;
     if(s.name&&NAMES[p]!==esc(s.name)){NAMES[p]=esc(s.name);if(series&&series.bots)series.bots[p-1]=NAMES[p];render();}
+    if(s.online===false&&N.wait&&G&&G.turn===p&&N.wait.p!=='off'){clearTimeout(N.wait.t);N.wait=null;N.waitRemote(p);if(N.wait)N.wait.p='off';} // свернул посреди своего хода — ждём уже 15 с
     if(s.online===false&&!N.botSeat[p]&&!N.offTimers[p])(N.offAt||(N.offAt={}))[p]=Date.now(),LOG('seat',{p,note:'не в сети'}),N.offTimers[p]=setTimeout(()=>{N.offTimers[p]=null;const c=N.seats[p];if(c&&c.online===false){N.botSeat[p]=true;LOG('seat',{p,note:'не в сети 45 с — включился бот'});showToast(`${esc(c.name)} не в сети — за него пока играет бот`,null,2500);hostPublishSoon();if(G.turn===p)tick();}},OFF_MS);
     if(s.online!==false){if(N.offTimers[p]){clearTimeout(N.offTimers[p]);N.offTimers[p]=null;LOG('seat',{p,note:'снова в сети'});}if(N.botSeat[p]){N.botSeat[p]=false;LOG('seat',{p,note:'вернулся, бот выключен'});showToast(`${esc(s.name)} вернулся за стол`,null,2000);}}}
   hostPublishSoon();}
 N.waitRemote=p=>{ // ход живого игрока: ждём его ход, но не бесконечно
   const key=turnKey();if(N.wait&&N.wait.key===key)return;if(N.wait)clearTimeout(N.wait.t);
-  const ms=(N.seats[p]&&N.seats[p].online===false)?OFF_MS:90000;
+  const ms=(N.seats[p]&&N.seats[p].online===false)?15000:60000; // не в сети/свернул — ход за него через 15 с; в сети, но молчит — через 60 с
   N.wait={key,t:setTimeout(()=>{if(turnKey()!==key||N.netPaused())return;LOG('wait',{p,note:'не ходил '+Math.round(ms/1000)+' с — сыграл бот'});hostAuto(p);},ms)};};
 const OFF_MS=45000;
 function hostAuto(p){const t=G.trick;N.ctx='wait';
