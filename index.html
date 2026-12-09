@@ -805,7 +805,7 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 @media (prefers-reduced-motion:reduce){#superFeed .sf-rays,#superFeed .sf-t,#superFeed .sf-c{animation:none}}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261208140556';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261209133357';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -882,7 +882,10 @@ function newDeal(){
   G.special=tc.r===8?'ace':tc.r===0?'six':null;
   if(G.special==='ace')deck.push(tc); // туз — открытым сверху колоды
   else if(G.special==='six')deck.splice(1,0,tc); // шестёрка — предпоследней
-  else {const L=deck.length,sp=Math.max(1,Math.floor(L/6));const pos=Math.floor(L/2)-sp+secureInt(2*sp+1);deck.splice(Math.max(1,Math.min(L-1,pos)),0,tc);} // козырь — примерно в середину колоды
+  else {const T=deck.length+1; // сколько карт в колоде вместе с козырем
+    // место козыря, считая сверху (1 — первая карта, которую возьмут): на четверых (12 карт) — с 5-й по 7-ю, на троих (18) — с 8-й по 10-ю, на двоих (24) — с 11-й по 13-ю
+    const K=T===12?[5,7]:T===18?[8,10]:T===24?[11,13]:[Math.round(T*5/12),Math.round(T*7/12)];
+    const k=K[0]+secureInt(K[1]-K[0]+1);deck.splice(T-k,0,tc);} // козырь — примерно в середину колоды
   G.deck=deck;G.taken=Array.from({length:n},()=>[]);G.tricks=Array(n).fill(0);
   G.seen=new Set();G.lastDeal=null;G.trickWinner=-1;G.trumpDrawn=G.special==='ace';G.pendingReveal=false;G.events=[];G.firstTrump=tc;G.tmark=[];G.mustSpend={};G.bestFeed=null;
   startTrick((G.dealer+1)%n);
@@ -1044,21 +1047,22 @@ function aiLeadChoice(p,all){LEAD_RULE=false;const hand=G.hands[p],maxN=G.trick.
     isTrump(m)&&[...Array(9).keys()].filter(r=>r>m.r).every(r=>{const id=G.trumpCard.s+r;return G.seen.has(id)||hand.some(c=>c.id===id);}));
   // в конце остались одни козыри — выкладываем их пачкой, а не тянем по одной
   const allTr=G.deck.length===0&&m>=2&&hand.every(isTrump)&&!(G._notr&&G._notr[p]);
+  const OLD=!!(G._oldlead&&G._oldlead[p]); // только для тестов
   for(let mask=1;mask<(1<<m);mask++){
     const set=hand.filter((_,i)=>mask&(1<<i));
     if(set.length>maxN)continue;
     if(!(set.every(c=>c.s===set[0].s)||set.every(c=>c.r===set[0].r)))continue;
     const pts=sumPts(set),sure=set.every(c=>isSure(c,p));let s,ruleSet=null;
     const hasTrumpHigh=set.some(c=>isTrump(c)&&c.r>=7),hasSureTr=set.some(c=>sureTr.includes(c));
-    if(sure&&(hasTrumpHigh||hasSureTr)&&G.deck.length>0&&rest.length>0&&!(G._nospin&&G._nospin[p]))s=12+set.length; // весь матч: старший на данный момент козырь бережём для второго круга — заходим другой картой
-    else if(sure&&hasSureTr&&G.deck.length===0&&spin)s=12+set.length; // в конце — крутим: заходим другой картой, козырь — во втором круге
+    if(sure&&(hasTrumpHigh||hasSureTr)&&G.deck.length>0&&rest.length>0&&!(G._nospin&&G._nospin[p]))s=12+(OLD?set.length:-set.length); // весь матч: старший на данный момент козырь бережём для второго круга — заходим другой картой
+    else if(sure&&hasSureTr&&G.deck.length===0&&spin)s=12+(OLD?set.length:-set.length); // если всё же козырем — по одному, чтобы крутить дальше // в конце — крутим: заходим другой картой, козырь — во втором круге
     else if(sure&&hasSureTr&&G.deck.length===0&&comboRest&&set.length===1){s=300;ruleSet=set;} // остальное — комбо: сначала козырь, затем комбо
     else if(allTr&&set.length===Math.min(maxN,m)){s=400+set.reduce((a,c)=>a+c.r,0);ruleSet=set;}
     else if(mateTop&&set.length>=2&&!set.some(isTrump)&&(set.length>=3||pts>=15)){s=130+pts;ruleSet=set;} // сильное комбо — сначала его
     else if(mateTop&&set.length===1&&!isTrump(set[0])&&set[0].r>=4){s=95+PTS[set[0].r]*2+set[0].r;ruleSet=set;} // под козырь партнёра — самую ценную
     else if(sure)s=pts>0?100+pts*2+set.length:25+set.length;
     else if(set.length===1&&canSignal(p,set[0]))s=90+pts;
-    else if(set.length===1&&isSignal(set,m))s=-50; // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
+    else if(set.length===1&&isSignal(set,m)&&(OLD||!sureTr.length))s=-50; // с козырем «наверняка» на руках — можно: крутим любой картой // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
     else if(set.length===1){const c=set[0];s=30-PTS[c.r]*2-(isTrump(c)?20:0)-c.r*0.5;}
     else if(set.every(c=>PTS[c.r]===0&&!isTrump(c))){ // комбинация пустых карт: соперникам приходится закрывать сразу несколько
       const avg=set.reduce((a,c)=>a+c.r,0)/set.length;s=29.4+set.length*.35+MULTI_BONUS[tr(p)]-avg*.25;}
@@ -2205,7 +2209,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.5</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.4.8</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
