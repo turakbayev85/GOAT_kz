@@ -807,9 +807,10 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 #seat-bottom{width:156px;min-height:104px;box-sizing:border-box}
 #app.spec #meAv,#app.spec #peekBtn{display:none}
 .chip.pair{margin-left:4px;font-size:11px;opacity:.85}
+.bubble.spec{background:#1d2b4a!important;box-shadow:0 6px 16px rgba(0,0,0,.45)!important;color:#eaf0ff;border:1px solid #6f86c9;max-width:78vw;white-space:normal;text-align:center}.bubble.spec small{display:block;font-size:11px;opacity:.8;font-weight:600}.bubble.spec::after{display:none}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261211021358';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261211022806';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -1462,6 +1463,11 @@ document.addEventListener('pointerdown',()=>ac(),{passive:true});
 // ---------- реплики ----------
 const PHRASES=['Корми!','Хорош!','Думаю…','Давай-давай!','Козлы!','Эх…','Повезло!','Ну ты даёшь!'];
 let lastSay={};
+// реплика наблюдателя: облачко над столом с именем и значком 👁
+function specSay(name,text){if(!G)return;const now=Date.now();if(lastSay.spec&&now-lastSay.spec<800)return;lastSay.spec=now;
+  const r=rectOf($('table')),b=document.createElement('div');b.className='bubble spec';b.innerHTML=`<small>👁 ${esc0(String(name||'Зритель').replace(/<[^>]*>/g,''))}</small> ${esc0(text)}`;document.body.appendChild(b);
+  b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+34)+'px';
+  SND.pop();b.animate([{opacity:0,transform:'translate(-50%,-80%) scale(.7)'},{opacity:1,transform:'translate(-50%,-100%) scale(1)',offset:.12},{opacity:1,transform:'translate(-50%,-100%)',offset:.85},{opacity:0,transform:'translate(-50%,-115%)'}],{duration:3000,easing:'ease-out'}).onfinish=()=>b.remove();}
 function say(p,text){if(!G)return;const now=Date.now();if(lastSay[p]&&now-lastSay[p]<1500)return;lastSay[p]=now;
   const r=p===0?rectOf($('hand')):seatRect(p),b=document.createElement('div');b.className='bubble'+(p===0?' me':'');b.textContent=text;document.body.appendChild(b);
   const bw=b.offsetWidth,x=Math.min(innerWidth-bw/2-6,Math.max(bw/2+6,r.left+r.width/2));b.style.left=x+'px';b.style.top=(p===0?r.top-6:r.top+4)+'px';
@@ -2166,7 +2172,7 @@ $('chatBtn').addEventListener('click',e=>{e.stopPropagation();const p=$('phrases
 function myPhrases(){return ST.phrases&&ST.phrases.length?ST.phrases:PHRASES;}
 function renderPhrases(){$('phrases').innerHTML=myPhrases().map(t=>`<button>${esc(t)}</button>`).join('');}
 renderPhrases();
-$('phrases').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('phrases').classList.add('hidden');if(G)say(0,b.textContent);if(NET.role!=='local'){NET.chat(b.textContent);return;}
+$('phrases').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('phrases').classList.add('hidden');if(G){if(SPEC())specSay(ST.nick||'Вы',b.textContent);else say(0,b.textContent);}if(NET.role!=='local'){NET.chat(b.textContent);return;}
   if(G&&G.n===4&&b.textContent==='Корми!')setTimeout(()=>botSay(2,['Понял!','Держи!'],.8),700);
   else if(G)setTimeout(()=>botSay(1+Math.floor(Math.random()*(G.n-1)),['Ха!','Посмотрим…','Сам такой!','Ну-ну'],.5),900);});
 document.addEventListener('click',e=>{if(!e.target.closest('#phrases,#chatBtn'))$('phrases').classList.add('hidden');});
@@ -2231,7 +2237,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.3</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.4</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
@@ -2828,7 +2834,9 @@ async function leaveRoom(quit){const i=N.seats.findIndex(s=>s&&s.uid===N.uid);N.
 
 // ---------- реплики ----------
 N.chat=text=>{if(!N.code)return;R('chat').push({uid:N.uid,text:String(text).slice(0,30),t:db.now()});};
-function showChat(m){const s=N.seats.findIndex(x=>x&&x.uid===m.uid);if(s<0||!G)return;say(viewSeat(s),String(m.text).slice(0,30));}
+function showChat(m){if(!G)return;const s=N.seats.findIndex(x=>x&&x.uid===m.uid);
+  if(s<0){const w=N.watchers&&N.watchers[m.uid];if(w)specSay(w.name,String(m.text).slice(0,30));return;} // реплика наблюдателя
+  say(viewSeat(s),String(m.text).slice(0,30));}
 function viewSeat(engineSeat){const my=N.seats.findIndex(x=>x&&x.uid===N.uid);const n=G?G.n:4;return (engineSeat-my+n)%n;}
 
 // ---------- ВЕДУЩИЙ ----------
