@@ -1,5 +1,5 @@
 // Офлайн-режим «Козла»: игра открывается мгновенно из памяти телефона и работает без интернета (с ботами).
-// Сборка 20261211022806 — при новой сборке браузер сам обновит этот файл.
+// Сборка 20261211162357 — при новой сборке браузер сам обновит этот файл.
 const CACHE='goat-cache-v1';
 const CORE=['./','index.html','config.js','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 const EXT=['https://telegram.org/js/telegram-web-app.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js',
