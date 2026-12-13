@@ -810,7 +810,7 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 .bubble.spec{background:#1d2b4a!important;box-shadow:0 6px 16px rgba(0,0,0,.45)!important;color:#eaf0ff;border:1px solid #6f86c9;max-width:78vw;white-space:normal;text-align:center}.bubble.spec small{display:block;font-size:11px;opacity:.8;font-weight:600}.bubble.spec::after{display:none}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261211162357';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261213031500';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -1196,6 +1196,16 @@ function mcChoose(p,cands,apply){if(cands.length<2)return cands[0];
   while(it<MC.max&&(it<MC.min||Date.now()-t0<MC.ms)){it++;let base;try{base=determinize(real,p);}catch(err){G=real;continue;}
     for(let ci=0;ci<cands.length;ci++){try{G=ci===cands.length-1?base:structuredClone(base);const before=teamPts(team);apply(cands[ci]);playout();tot[ci]+=teamPts(team)-before;cnt[ci]++;}catch(err){}G=real;}}
   G=real;let bi=0,bv=-1e9;cands.forEach((c,i)=>{const v=cnt[i]?tot[i]/cnt[i]:-1e9;if(v>bv){bv=v;bi=i;}});return cands[bi];}
+// козырь ещё может смениться: первый козырь лежит в колоде или его уже взяли, а новый пока не открыт
+function trumpMayChange(){return G.deck.length>0&&(!G.trumpDrawn||G.pendingReveal);}
+// сильный бот, новый круг поверх соперника: если есть козырь, который никто не перебьёт (туз), — бьём им сразу,
+// а не младшим козырем в надежде на третий круг: третьего круга может не быть, козырь сменится — и туз уже не сыграет
+function sureStrengthen(p){if(G.phase!=='strengthen'||chain()||(G._nosurestr&&G._nosurestr[p]))return null;const t=G.trick; // _nosurestr — только для тестов
+  if(!t||!t.top||G.teamOf[t.top.p]===G.teamOf[p]||!canStrengthen())return null;
+  const sets=beatingSets(G.hands[p],t.top.cards),sure=sets.filter(s=>s.every(c=>isSure(c,p)));if(!sure.length)return null;
+  const best=cheapest(sets);if(best.every(c=>isSure(c,p)))return null; // самый дешёвый ответ и так неперебиваемый — решает обычная логика
+  const noThird=t.actors.some(a=>G.hands[a].length<2*t.N); // после этого круга у кого-то не хватит карт на третий
+  return trumpMayChange()||noThird?cheapest(sure):null;}
 function uniqSets(list){const seen=new Set();return list.filter(s=>{const k=s.map(c=>c.id).sort().join();if(seen.has(k))return false;seen.add(k);return true;});}
 function hardAct(p){
   if(G.phase==='lead'&&!aceFight(p)){const sp=spinLead(p);if(sp&&validLead(sp)&&Math.random()<.75){doLead(p,sp,true);return;}}
@@ -1213,6 +1223,7 @@ function hardAct(p){
     const h=aiRespondRaw(p);if(!(isFolded(p)&&!h.down))c.push(h);
     const ch=mcChoose(p,c,a=>doRespond(p,a.cards,a.down));doRespond(p,ch.cards,ch.down);return;}
   if(G.phase==='strengthen'&&aceFight(p)&&G.teamOf[G.trick.top.p]!==G.teamOf[p]){const b=aiStrengthenChoice(p);if(b){doStrengthen(b);return;}}
+  {const b=sureStrengthen(p);if(b){doStrengthen(b);return;}}
   if(G.phase==='strengthen'){const c=[null];if(canStrengthen())uniqSets(beatingSets(G.hands[p],G.trick.top.cards).sort((a,b)=>setCost(a)-setCost(b))).slice(0,3).forEach(s=>c.push(s));
     const ch=mcChoose(p,c,s=>s?doStrengthen(s):doDecline());ch?doStrengthen(ch):doDecline();return;}
 }
@@ -2002,7 +2013,7 @@ function toggleSel(id){
   else{sel.push(id);const lim=G.phase==='lead'||G.phase==='lead2'?G.trick.maxN:G.trick.N;while(sel.length>lim)sel.shift();}
 }
 function ensureSel(id){if(!sel.includes(id))toggleSel(id);}
-let pending=null;const esc0=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let pending=null,pendingFeed=null;const esc0=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function badDiscard(cs){const t=G.trick;if(!t||!t.top||G.teamOf[t.top.p]===G.teamOf[0]||G.hands[0].length===cs.length)return null;
   // сильная карта: туз или десятка любой масти, а также козырь от дамы и выше
   const strong=c=>PTS[c.r]>=10||(isTrump(c)&&c.r>=5);
@@ -2012,6 +2023,19 @@ function badDiscard(cs){const t=G.trick;if(!t||!t.top||G.teamOf[t.top.p]===G.tea
   const nm=c=>`<b class="${RED[c.s]?'cf-red':''}">${RANKS[c.r]}${SYM[c.s]}</b>${isTrump(c)?' (козырь)':''}`;
   const hi=(hiSel.length?hiSel:cs.filter(c=>PTS[c.r]>0)).map(nm).join(', ');
   return `Сейчас взятку забирает соперник (${esc0(NAMES[t.top.p])}), а вы скидываете ${hi||'дорогие карты'}${pts?` — это +${pts} ${plural(pts,'очко','очка','очков')} ему`:''}. Можно скинуть карты попроще.`;}
+// партнёр явно забирает взятку: его карту уже нечем перебить (все старшие вышли или у вас на руках),
+// либо после вас соперникам ходить уже некому, а круг начинали вы или партнёр (новый круг соперник не начнёт)
+function mateTakes(){const t=G.trick;if(!t||!t.top||G.n!==4||chain()||t.top.p===0||G.teamOf[t.top.p]!==G.teamOf[0])return false;
+  const hand=new Set(G.hands[0].map(c=>c.id)),seen=G.seen||new Set();
+  const unbeat=c=>{for(const s of SUITS)for(let r=0;r<9;r++){const id=s+r;if(hand.has(id)||seen.has(id))continue;if(beats({s,r},c))return false;}return true;};
+  const restOpp=t.actors.slice(t.idx+1).some(a=>G.teamOf[a]!==G.teamOf[0]);
+  return t.top.cards.some(unbeat)||(!restOpp&&G.teamOf[t.leader]===G.teamOf[0]);}
+// кормёжка: партнёр забирает, а вы скидываете пустые карты, хотя есть туз, десятка или король, которые можно скормить
+function weakFeed(cs){const t=G.trick;if(!t||!cs.length||cs.length!==t.N||G.hands[0].length===cs.length||!mateTakes())return null;
+  const best=feed(G.hands[0],cs.length),ids=new Set(cs.map(c=>c.id));
+  const gain=sumPts(best)-sumPts(cs);
+  if(gain<4||!best.some(c=>!ids.has(c.id)&&!isTrump(c)&&PTS[c.r]>=4))return null; // есть чем накормить: туз, десятка или король
+  return {best,gain};}
 function act(a,force){
   if(a==='down'&&!force&&G.phase==='respond'){const cs=selCards(),t=G.trick; // защита: выбранные карты бьют ход соперника, а игрок скидывает
     if(t&&t.top&&G.teamOf[t.top.p]!==G.teamOf[0]&&cs.length===t.N&&covers(cs,t.top.cards)){pending=[...sel];
@@ -2026,6 +2050,10 @@ function act(a,force){
       <div class="col">${selOk?'<button class="btn" data-a="cfstrong">Перебить выбранными</button>':'<button class="btn" data-a="close">Выбрать карты и перебить</button>'}<button class="btn alt" data-a="cfgive">Да, завершить</button>${selOk?'<button class="btn alt" data-a="close">Отмена</button>':''}</div>`);return;}}
   if(a==='down'&&!force){const msg=badDiscard(selCards());if(msg){pending=[...sel];
     openModal(`<h2>Точно скинуть?</h2><p>${msg}</p><div class="col"><button class="btn" data-a="cfyes">Да, скинуть</button><button class="btn alt" data-a="close">Отмена</button></div>`);return;}}
+  if(a==='down'&&!force&&G.phase==='respond'){const cs=selCards(),w=weakFeed(cs);if(w){pending=[...sel];pendingFeed=w.best.map(c=>c.id);
+    const nm=c=>`<b class="${RED[c.s]?'cf-red':''}">${RANKS[c.r]}${SYM[c.s]}</b>`,nb=c=>RANKS[c.r]+SYM[c.s],pts=sumPts(cs),bp=sumPts(w.best);
+    openModal(`<h2>Скормить партнёру?</h2><p>Взятку забирает партнёр (${esc0(NAMES[G.trick.top.p])}), а вы скидываете ${cs.map(nm).join(', ')}${pts?` — всего ${pts} ${plural(pts,'очко','очка','очков')}`:' — это 0 очков'}. Можно скормить ${w.best.map(nm).join(', ')} — +${bp} ${plural(bp,'очко','очка','очков')} вашей паре.</p>
+    <div class="col"><button class="btn" data-a="cffeed">Скормить ${w.best.map(nb).join(', ')}</button><button class="btn alt" data-a="cfyes">Нет, скинуть ${cs.map(nb).join(', ')}</button><button class="btn alt" data-a="close">Отмена</button></div>`);return;}}
   if(NET.role==='client'){captureRects();NET.send(a,[...sel],autoFlag);sel=[];renderHand();renderControls();return;}
   const cs=selCards();captureRects();
   if(a==='lead')doLead(0,cs);if(a==='beat')doRespond(0,cs,false);if(a==='down')doRespond(0,cs,true);
@@ -2176,7 +2204,10 @@ $('modal').addEventListener('click',e=>{
   if(a==='quit'){openModal(`<h2>Выйти в главное меню?</h2><p>Текущая партия будет закрыта, сохранять её не будем.</p><div class="col"><button class="btn" data-a="quityes">Закончить партию</button><button class="btn alt" data-a="menu">Отмена</button></div>`);return;}
   if(a==='quityes'){quitLocal();showStart(false);return;}
   if(a==='close')closeModal();
-  if(a==='cfyes'){closeModal();sel=pending||[];pending=null;act('down',true);return;}
+  if(a==='cfyes'){closeModal();sel=pending||[];pending=null;pendingFeed=null;act('down',true);return;}
+  if(a==='cffeed'){closeModal();const ids=pendingFeed||[];pending=null;pendingFeed=null;
+    if(!G||G.turn!==0||G.phase!=='respond'||ids.some(id=>!G.hands[0].some(c=>c.id===id))){sel=[];if(G){renderHand();renderControls();}return;}
+    sel=ids;act('down',true);return;}
   if(a==='cfbeat'){closeModal();sel=pending||[];pending=null;act('beat');return;}
   if(a==='cfgive'){closeModal();sel=pending||[];pending=null;act('give',true);return;}
   if(a==='cfstrong'){closeModal();sel=pending||[];pending=null;act('strong');return;}
@@ -2274,7 +2305,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.8</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.10</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
