@@ -808,9 +808,13 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 #app.spec #meAv,#app.spec #peekBtn{display:none}
 .chip.pair{margin-left:4px;font-size:11px;opacity:.85}
 .bubble.spec{background:#1d2b4a!important;box-shadow:0 6px 16px rgba(0,0,0,.45)!important;color:#eaf0ff;border:1px solid #6f86c9;max-width:78vw;white-space:normal;text-align:center}.bubble.spec small{display:block;font-size:11px;opacity:.8;font-weight:600}.bubble.spec::after{display:none}
+#penBox{flex:1 1 0!important}
+#penBox .pn{display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+/* iOS 26: в приложении с экрана «Домой» система размывает полосу под статус-баром — опускаем шапку ниже этой зоны */
+@media (display-mode: standalone){header{padding-top:16px!important}}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261213031500';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261215005859';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -1018,7 +1022,9 @@ function remembers(p,id){if(!G.seen.has(id))return false;const s=id[0],r=+id.sli
   if(L==='normal')return r===8||(s===G.trump&&r>=7);
   return false;}
 function isSure(c,p){const hand=new Set(G.hands[p].map(x=>x.id));
-  for(const s of SUITS)for(let r=0;r<9;r++){const id=s+r;if(hand.has(id)||remembers(p,id))continue;if(beats({s,r},c))return false;}
+  // открытый туз-козырь лежит сверху колоды — ни у кого на руках его нет, значит, десятка козырей сейчас старшая
+  const open=G.special==='ace'&&G.deck.length&&G.deck[G.deck.length-1].id===G.firstTrump.id&&!(G._oldv&&G._oldv[p])?G.firstTrump.id:null;
+  for(const s of SUITS)for(let r=0;r<9;r++){const id=s+r;if(hand.has(id)||remembers(p,id)||id===open)continue;if(beats({s,r},c))return false;}
   return true;}
 function tableVal(){let v=0;for(const pl of G.trick.plays)v+=pl.down?2*pl.cards.length:sumPts(pl.cards);return v;}
 function keyLow(c){return (isTrump(c)?100+c.r:0)+PTS[c.r]*5+c.r;}
@@ -1065,7 +1071,8 @@ function aiLeadChoice(p,all){LEAD_RULE=false;const hand=G.hands[p],maxN=G.trick.
     const pts=sumPts(set),sure=set.every(c=>isSure(c,p));let s,ruleSet=null;
     if(aceFight(p)&&G.phase==='lead'){ // борьба за туз: сильное комбо козырей, сильное некозырное комбо, верная карта — иначе мелкая карта «на партнёра»
       const rs=set.reduce((a,c)=>a+c.r,0),N=set.length;
-      if(spin&&N===1&&!isTrump(set[0]))s=800+PTS[set[0].r]*2+set[0].r; // есть старший козырь — крутим: заходим дорогой некозырной, козырем добьём во втором круге
+      if(sureTr.length>0&&N===1&&!isTrump(set[0])&&!(G._oldv&&G._oldv[p]))s=800+PTS[set[0].r]*2+set[0].r;
+      else if(spin&&N===1&&!isTrump(set[0]))s=800+PTS[set[0].r]*2+set[0].r; // есть старший козырь — крутим: заходим дорогой некозырной, козырем добьём во втором круге
       else if(sure)s=700+N*10+rs;
       else if(N>=2&&set.every(isTrump))s=600+N*10+rs;
       // сильное некозырное комбо — минимум 3 карты: одной масти от девятки (9-В-Д), одного номинала от валета (три валета); слабее — не комбо, не ходим
@@ -1084,6 +1091,7 @@ function aiLeadChoice(p,all){LEAD_RULE=false;const hand=G.hands[p],maxN=G.trick.
     else if(spin&&set.length===1&&!isTrump(set[0])&&!(G._nohi&&G._nohi[p])){const c=set[0];s=200+PTS[c.r]*2+c.r;ruleSet=set;} // крутим самой дорогой некозырной картой: соперникам придётся бить дорогим, а мы заберём всё козырем
     else if(sure)s=pts>0?100+pts*2+set.length:25+set.length;
     else if(set.length===1&&canSignal(p,set[0]))s=90+pts;
+    else if(set.length===1&&!isTrump(set[0])&&set[0].r>=7&&!sureTr.length&&m>=3&&!(G._v2b&&G._v2b[p]))s=-150; // некозырной десяткой/тузом без старшего козыря не ходим: крутить нечем
     else if(set.length===1&&isSignal(set,m)&&(OLD||!sureTr.length))s=-50; // с козырем «наверняка» на руках — можно: крутим любой картой // некозырный туз/10 без козыря на руках не ходим, чтобы не путать партнёра
     else if(set.length===1){const c=set[0];s=30-PTS[c.r]*2-(isTrump(c)?20:0)-c.r*0.5;}
     else if(set.every(c=>PTS[c.r]===0&&!isTrump(c))){ // комбинация пустых карт: соперникам приходится закрывать сразу несколько
@@ -1102,7 +1110,9 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
   if(aceFight(p)&&!isFolded(p)){ // туз на кону: бьём самым сильным, чтобы после нас уже не перебили
     const after=(t.actors||[]).slice((t.idx||0)+1).some(q=>G.teamOf[q]!==G.teamOf[p]);
     const sigMate=(t.signal===top.p||t.sigObs===top.p)&&G.teamOf[top.p]===G.teamOf[p]; // партнёр зашёл некозырным тузом/10 — он крутит, его не перебиваем, кормим
-    if(G.teamOf[top.p]!==G.teamOf[p]||(after&&!sigMate)){const bs=beatingSets(hand,top.cards);if(bs.length)return {cards:strongest(bs,p),down:false};}}
+    if(G.teamOf[top.p]!==G.teamOf[p]){const bs=beatingSets(hand,top.cards);if(bs.length)return {cards:strongest(bs,p),down:false};}
+    else if(after&&!sigMate){ // перебиваем партнёра, только если наш ответ по-настоящему крепче: карты, старше которых нет, или козыри от короля
+      const bs=beatingSets(hand,top.cards).filter(st=>(G._oldv&&G._oldv[p])||st.every(c=>isSure(c,p)||(isTrump(c)&&c.r>=6)));if(bs.length)return {cards:strongest(bs,p),down:false};}}
   const sigP=G.teamOf[t.leader]===G.teamOf[p]?t.signal:t.sigObs;const sig=!chain()&&sigP>=0?sigP:-1;
   const sigMine=sig>=0&&G.teamOf[sig]===G.teamOf[p],sigTheirs=sig>=0&&!sigMine;
   // Сигнал партнёра (ход некозырным тузом/десяткой): он закроет взятку козырем — кормим очками
@@ -1155,10 +1165,14 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
 function aiStrengthenChoice(L){if(!canStrengthen())return null;const sets=beatingSets(G.hands[L],G.trick.top.cards);if(!sets.length)return null;
   const best=cheapest(sets);
   if(aceFight(L)&&G.teamOf[G.trick.top.p]!==G.teamOf[L])return strongest(sets,L); // туз на кону — перебиваем самым сильным
+  // соперник перебил нас, а у нас карта, старше которой нет (козырный туз и т.п.) — разыгрываем её сейчас: отдать ход опасно,
+  // соперник может зайти длинным комбо, и одиночный туз придётся скинуть
+  if(G.teamOf[G.trick.top.p]!==G.teamOf[L]&&G.deck.length===0&&!(G._oldv2&&G._oldv2[L])){const sure=sets.filter(st=>st.every(c=>isSure(c,L)));if(sure.length)return cheapest(sure);}
   if(tr(L)==='aggressive'&&G.teamOf[G.trick.top.p]!==G.teamOf[L])return best; // рисковый всегда крутит круг дальше
   if(tr(L)==='cautious'&&best.some(isTrump)&&tableVal()<6&&G.deck.length>0)return null;
   if(G.trick.signal===L&&G.teamOf[G.trick.top.p]!==G.teamOf[L]){const sure=sets.filter(s=>s.every(c=>isSure(c,L)));return sure.length?cheapest(sure):best;}
   if(G.teamOf[G.trick.top.p]===G.teamOf[L]){ // партнёр держит взятку
+    if(!(G._oldv&&G._oldv[L])&&!(G._oC&&G._oC[L]))return null; // взятка и так наша: новый круг только даёт соперникам ещё шанс и тратит наш козырь
     const sure=sets.filter(s=>s.every(c=>isSure(c,L)));
     // партнёр нарочно перебил наш заход — значит, ждёт второго круга: перебиваем его, пока соперники ещё кладут карты (иначе козырь сменится и рука не сыграет)
     if(!(G._nore&&G._nore[L])&&G.trick.plays.some(pl=>pl.p===G.trick.top.p&&!pl.down&&pl.circle===G.trick.circle&&pl.cards.length===G.trick.N))return sure.length?cheapest(sure):best;
@@ -1212,6 +1226,11 @@ function hardAct(p){
   if(G.phase==='lead'||G.phase==='lead2'){{const b=aiLeadChoice(p);if(LEAD_RULE&&b){doLead(p,b,false);return;}}let c=uniqSets(aiLeadChoice(p,true));
     // пока колода не кончилась, младшим козырем «на пробу» не ходим, если есть чем зайти без козыря
     if(G.deck.length>0&&!(G._oldmc&&G._oldmc[p])){const nt=c.filter(st=>!st.some(x=>isTrump(x)&&!isSure(x,p)));if(nt.length)c=nt;}
+    if(!(G._oldv&&G._oldv[p])&&!(G._oA&&G._oA[p])&&G.hands[p].length>=3){const hasSure=G.hands[p].some(x=>isTrump(x)&&isSure(x,p));
+      // некозырной десяткой/тузом заходят, только чтобы крутить: без старшего козыря это просто подарок соперникам
+      const strong3=st=>st.length>=3&&(st.every(x=>x.s===st[0].s)?st.every(x=>x.r>=3):st.every(x=>x.r>=4));
+      const bad=st=>!st.some(isTrump)&&st.some(x=>x.r>=7)&&!st.every(x=>isSure(x,p))&&(st.length===1?!hasSure:!strong3(st));
+      const ok=c.filter(st=>!bad(st));if(ok.length)c=ok;}
     c=c.slice(0,5);
     const ch=mcChoose(p,c,s=>doLead(p,s.map(x=>G.hands[p].find(y=>y.id===x.id)),false));doLead(p,ch,G.phase==='lead'&&ch.length===1&&canSignal(p,ch[0]));return;}
   if(G.phase==='respond'){const t=G.trick,hand=G.hands[p],N=t.N;
@@ -1219,11 +1238,15 @@ function hardAct(p){
     {const sp=G.teamOf[t.leader]===G.teamOf[p]?t.signal:t.sigObs;if(!chain()&&sp>=0&&sp!==p&&t.circle===1){const h=aiRespondChoice(p);doRespond(p,h.cards,h.down);return;}}
     const c=[{cards:lowest(hand,N),down:true}];
     if(G.teamOf[t.top.p]===G.teamOf[p])c.push({cards:feed(hand,N),down:true});
-    if(!isFolded(p)){const sets=beatingSets(hand,t.top.cards).sort((a,b)=>setCost(a)-setCost(b));uniqSets(sets).slice(0,4).forEach(s=>c.push({cards:s,down:false}));}
+    if(!isFolded(p)){let sets=beatingSets(hand,t.top.cards).sort((a,b)=>setCost(a)-setCost(b));
+      if(G.teamOf[t.top.p]===G.teamOf[p]&&!(G._oldv&&G._oldv[p])&&!(G._oD&&G._oD[p]))sets=sets.filter(st=>st.every(c=>isSure(c,p))); // партнёра перебивать «чуть старшими» козырями бессмысленно
+      uniqSets(sets).slice(0,4).forEach(s=>c.push({cards:s,down:false}));}
     const h=aiRespondRaw(p);if(!(isFolded(p)&&!h.down))c.push(h);
     const ch=mcChoose(p,c,a=>doRespond(p,a.cards,a.down));doRespond(p,ch.cards,ch.down);return;}
   if(G.phase==='strengthen'&&aceFight(p)&&G.teamOf[G.trick.top.p]!==G.teamOf[p]){const b=aiStrengthenChoice(p);if(b){doStrengthen(b);return;}}
+  if(G.phase==='strengthen'&&G.teamOf[G.trick.top.p]!==G.teamOf[p]&&G.deck.length===0&&canStrengthen()&&!(G._oldv2&&G._oldv2[p])){const sure=beatingSets(G.hands[p],G.trick.top.cards).filter(st=>st.every(c=>isSure(c,p)));if(sure.length){doStrengthen(cheapest(sure));return;}}
   {const b=sureStrengthen(p);if(b){doStrengthen(b);return;}}
+  if(G.phase==='strengthen'&&G.teamOf[G.trick.top.p]===G.teamOf[p]&&!(G._oldv&&G._oldv[p])&&!(G._oC&&G._oC[p])){doDecline();return;}
   if(G.phase==='strengthen'){const c=[null];if(canStrengthen())uniqSets(beatingSets(G.hands[p],G.trick.top.cards).sort((a,b)=>setCost(a)-setCost(b))).slice(0,3).forEach(s=>c.push(s));
     const ch=mcChoose(p,c,s=>s?doStrengthen(s):doDecline());ch?doStrengthen(ch):doDecline();return;}
 }
@@ -1238,7 +1261,7 @@ function actAI(p){
   else if(G.phase==='respond'){const r=aiRespondChoice(p);doRespond(p,r.cards,r.down);}
   else if(G.phase==='strengthen'){const s=aiStrengthenChoice(p);s?doStrengthen(s):doDecline();}
 }
-if(typeof module!=='undefined')module.exports={shuffle,secureInt,get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners,canSignal,isTrump,isSure};
+if(typeof module!=='undefined')module.exports={MC,shuffle,secureInt,get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners,canSignal,isTrump,isSure};
 
 </script>
 <script>
@@ -1410,7 +1433,12 @@ function renderPens(){
   const d=G.lastDeal,shown=G.pen.map((v,i)=>pensHeld&&d&&d.pens?v-d.pens[i]:v);
   const mlt=trumpHidden?G.mult:dealMult(); // удвоение за туза/шестёрку показываем только после открытия козыря
   const MW={2:'удвоены',3:'утроены',4:'×4',5:'×5'};
-  $('penBox').innerHTML=(pensHeld?'Штрафы':mlt>1?`Штрафы <span class="chip xmult">×${mlt} ${MW[mlt]&&mlt<4?MW[mlt]:''}</span>`:'Штрафы <span class="chip std">обычные</span>')+'<br>'+G.teams.map((t,i)=>`${G.n===4?(SPEC()?'Пара '+(i+1):i===0?'Мы':'Они'):NAMES[t[0]]} <b>${shown[i]}</b>`).join(' · ')+(series?`<div class="ms">Матч ${series.wins.join(':')}</div>`:'');}
+  $('penBox').innerHTML=(pensHeld?'Штрафы':mlt>1?`Штрафы <span class="chip xmult">×${mlt} ${MW[mlt]&&mlt<4?MW[mlt]:''}</span>`:'Штрафы <span class="chip std">обычные</span>')+'<br>'+G.teams.map((t,i)=>`<span class="pn">${G.n===4?(SPEC()?'Пара '+(i+1):i===0?'Мы':'Они'):NAMES[t[0]]}</span> <b>${shown[i]}</b>`).join(' · ')+(series?`<div class="ms">Матч ${series.wins.join(':')}</div>`:'');fitPens();requestAnimationFrame(fitPens);}
+// имена в строке штрафов ужимаем (с «…»), пока строка не влезет: цифры штрафов должны быть видны всегда
+if(typeof ResizeObserver!=='undefined')setTimeout(()=>{const h=document.querySelector('header');if(h)new ResizeObserver(()=>requestAnimationFrame(fitPens)).observe(h);},0);
+try{document.fonts&&document.fonts.ready.then(()=>fitPens());}catch(e){}
+function fitPens(){const pb=$('penBox');if(!pb)return;const ns=[...pb.querySelectorAll('.pn')];ns.forEach(n=>n.style.maxWidth='');
+  for(let k=0;k<60&&pb.scrollWidth>pb.clientWidth+1;k++){const n=ns.reduce((a,b)=>b.offsetWidth>a.offsetWidth?b:a,ns[0]);if(!n||n.offsetWidth<=28)break;n.style.maxWidth=(n.offsetWidth-5)+'px';}} // сначала ужимаем самое длинное имя
 function seatRect(p){const el=p===0?((SPEC()&&$('seat-bottom'))||$('hand')):$('seat-'+SEATS[p]);return rectOf(el);}
 function captureRects(){handRects={};for(const el of $('hand').querySelectorAll('.card'))if(sel.includes(el.dataset.id))handRects[el.dataset.id]=rectOf(el);}
 function flyFrom(el,from,delay,scaleFrom=1){if(RM||!from)return;const to=rectOf(el);
@@ -1663,6 +1691,7 @@ function updateTimer(){
     if(TT.left<=5&&TT.left>0&&Math.abs(TT.left-Math.round(TT.left))<.01)SND.tick();
     if(TT.left<=0){const bl=TT.bluff;stopTimer();autoMove(bl);}},250);}
 let autoFlag=false;
+if(/[?&]autotest/.test(location.search)){window.__auto=()=>autoMove();window.__pause=v=>setPaused(v);} // только для автотестов
 function autoMove(bl){if(!G||G.turn!==0)return;autoFlag=!bl;if(NET.role==='host'&&!bl)NET.ctx='timer';try{autoMove0(bl);}finally{autoFlag=false;if(NET.role==='host')NET.ctx=null;}}
 function autoMove0(bl){const t=G.trick;
   if(bl&&G.phase==='strengthen'){act('give',true);return;} // без «время вышло» — соперники не узнают причину
@@ -1678,7 +1707,7 @@ function multPop(){const m=dealMult();let p=$('multPop');if(!p){p=document.creat
   const pb=$('penBox');if(pb){pb.classList.remove('flash');void pb.offsetWidth;pb.classList.add('flash');}}
 function onNewDeal(){if(NET.role==='host')NET.publish();G.lastMyDown=null;trumpHidden=true;dealOrder={};G.hands[0].forEach(c=>dealOrder[c.id]=Math.random());sel=[];prevPlays=0;prevHand=new Set(G.hands[0].map(c=>c.id));prevCounts=G.hands.map(h=>h.length);pensHeld=false;render();dealAnim(()=>{
   const sp=G.special==='ace'?'<br>Туз! Лежит открытым на колоде, козырь не сменится. Штрафы ×'+dealMult():G.special==='six'?'<br>Шестёрка! Лежит предпоследней, козырь сменится на последней карте. Штрафы ×'+dealMult():'';
-  trumpFlip(()=>{trumpHidden=false;render();resortHand();showToast(`Козырь — <b>${SUIT_NAME[G.trump]}</b>${sp}`,G.trumpCard,G.special?3000:1100);if(G.special)multPop();setTimeout(tick,G.special?3100:1200);});});}
+  trumpFlip(()=>{trumpHidden=false;setPaused(true);render();resortHand();showToast(`Козырь — <b>${SUIT_NAME[G.trump]}</b>${sp}`,G.trumpCard,G.special?3000:1100);if(G.special)multPop();setTimeout(()=>{setPaused(false);tick();},G.special?3100:1200);});});}
 
 function showToast(html,card,ms=1400){const t=$('toast');t.classList.toggle('ui',!G&&!$('overlay').classList.contains('hidden')); // подсказки в меню — поверх окна; игровые — под меню
 t.innerHTML=(card?cardHTML(card):'')+`<div>${html}</div>`;t.classList.remove('hidden');
@@ -1770,13 +1799,13 @@ function updRings(){if(!G)return;trackTimes();
   set(SPEC()?$('seat-bottom'):$('meAv'),0);}
 setInterval(updRings,200);
 // значок «у игрока 1-й/2-й козырь» в его квадратике
-const TMSEEN={};let tmT=null;const TM_MS=10000;
+const TMSEEN={},TMACT={};let tmT=null,myActs=0;const TM_MS=10000;
 // какие метки козырей сейчас показывать у игрока p: пока второй козырь не открыт — только первый; после открытия — оба. Каждая видна 10 с, дальше — по памяти
 function tmarksFor(p){if(trumpHold||!G)return [];
   const ph=G.pendingReveal?'a':'b',now=Date.now();
   return (G.tmark||[]).filter(m=>m.p===p&&(ph==='b'||m.k===1)).filter(m=>{const key=G.dealNo+'|'+(G.isSuper?1:0)+'|'+m.id; // каждую метку показываем один раз: первый козырь — когда его взяли, второй — после открытия
-    if(!TMSEEN[key]){TMSEEN[key]=now;clearTimeout(tmT);tmT=setTimeout(()=>{if(G)render();},TM_MS+100);}
-    m._age=now-TMSEEN[key];return m._age<TM_MS;}).sort((a,b)=>b.k-a.k);}
+    if(!TMSEEN[key]){TMSEEN[key]=now;TMACT[key]=myActs;clearTimeout(tmT);tmT=setTimeout(()=>{if(G)render();},TM_MS+100);}
+    m._age=now-TMSEEN[key];return m._age<TM_MS||(TMACT[key]===myActs&&!SPEC());}).sort((a,b)=>b.k-a.k);} // мерцает 10 с и в любом случае до вашего хода — чтобы не пропустить
 // веер карт соперника: крайние карты — открытые козыри, пока мерцает метка
 function minisHTML(p){const hand=G.hands[p],ms=tmarksFor(p),n=hand.length,f=Math.max(0,n-ms.length);
   return hand.map((c,i)=>{const a=((i-(n-1)/2)*11).toFixed(1);
@@ -1788,7 +1817,9 @@ function updMyTurn(){if(!G)return;const mine=$('overlay').classList.contains('hi
     if(!mt){mt=document.createElement('div');mt.id='myTurn';mt.innerHTML='<span>Ваш ход</span>';$('msg').before(mt);}
     if(mine&&!mt.classList.contains('on')){mtAct=0;mtSig=sel.join(',');mt.classList.remove('on');void mt.offsetWidth;try{const hf=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.HapticFeedback;if(hf)hf.notificationOccurred('warning');}catch(e){}}
     mt.classList.toggle('on',mine);}
-function render(){
+let wasMyTurn=false;
+function render(){if(G){const mt=G.turn===0&&['lead','lead2','respond','strengthen'].includes(G.phase);if(wasMyTurn&&!mt)myActs++;wasMyTurn=mt;} // счётчик ваших ходов (для меток козырей)
+
   if(!G)return;
   document.body.classList.remove('nogame');
   {const tc=curTrumpCard();$('trumpBox').innerHTML=trumpHidden?`<span class="tl">Козырь</span>${backHTML('tb')}<b class="tq">?</b>`:(()=>{const sec=G.firstTrump&&tc.id!==G.firstTrump.id; // второй козырь: другая подпись и рамка, первый — бледно позади
@@ -2098,7 +2129,9 @@ $('peekBtn').addEventListener('click',()=>{const cs=lastDown.cards;if(!cs.length
 document.getElementById('board').addEventListener('click',e=>{const s=e.target.closest('.seat');if(!s||!G||!G.traits)return;
   const pos=s.id.replace('seat-','');const p=+Object.keys(SEATS).find(k=>SEATS[k]===pos);if(!p||!G.traits[p])return;say(p,`Я ${TRAITS[G.traits[p]]||'ровный'}`);});
 const H=$('hand');
-H.addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||!G||dealing||paused)return;
+H.addEventListener('pointerdown',e=>{const c=e.target.closest('.card');if(!c||!G||dealing)return;
+  // пока висит плашка (новый козырь, «штрафы ×2»), карты уже можно отмечать — сам ход станет доступен, когда она погаснет
+  if(paused){if(G.turn===0&&!SPEC()&&['lead','lead2','respond','strengthen'].includes(G.phase)&&G.trick){toggleSel(c.dataset.id);renderHand();}return;}
   if(G.turn!==0){if(!canPre()||preValid())return;toggleSel(c.dataset.id);renderHand();renderControls();return;}
   bumpTimer();drag={el:c,id:c.dataset.id,x:e.clientX,y:e.clientY,moved:false,group:[]};try{c.setPointerCapture(e.pointerId);}catch(_){}});
 H.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
@@ -2305,7 +2338,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.10</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.14</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
