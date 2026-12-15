@@ -814,7 +814,7 @@ html[data-deck] #lastPop .card.xs .cr,#lastPop .card.xs .cr{font-size:14px!impor
 @media (display-mode: standalone){header{padding-top:16px!important}}
 </style>
 <script>/* автообновление: если на сервере новее — перезагружаемся без кэша (один раз на версию) */
-(function(){var B='20261215014343';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+(function(){var B='20261215195737';window.GOAT_BUILD=B;function chk(){try{fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
  if(j&&j.build&&j.build>B&&sessionStorage.getItem('goat-upd')!==j.build){sessionStorage.setItem('goat-upd',j.build);
  var s=location.search.replace(/([?&])v=\d+&?/,'$1').replace(/[?&]$/,'');var u=location.pathname+(s?s+'&':'?')+'v='+j.build+location.hash;location.replace(u);}}).catch(function(){});}catch(e){}}
 chk();document.addEventListener('visibilitychange',function(){var o=document.getElementById('overlay');if(!document.hidden&&o&&!o.classList.contains('hidden'))chk();});})();</script>
@@ -1086,7 +1086,9 @@ function aiLeadChoice(p,all){LEAD_RULE=false;const hand=G.hands[p],maxN=G.trick.
     else if(sure&&hasSureTr&&G.deck.length===0&&spin)s=12+(OLD?set.length:-set.length); // если всё же козырем — по одному, чтобы крутить дальше // в конце — крутим: заходим другой картой, козырь — во втором круге
     else if(sure&&hasSureTr&&G.deck.length===0&&comboRest&&set.length===1){s=300;ruleSet=set;} // остальное — комбо: сначала козырь, затем комбо
     else if(allTr&&set.length===Math.min(maxN,m)){s=400+set.reduce((a,c)=>a+c.r,0);ruleSet=set;}
-    else if(mateTop&&set.length>=2&&!set.some(isTrump)&&(set.length>=3||pts>=15)){s=130+pts;ruleSet=set;} // сильное комбо — сначала его
+    else if(mateTop&&set.length>=2&&!set.some(isTrump)&&((G._v3&&G._v3[p])?(set.length>=3||pts>=15):(set.length>=3&&(set.every(c=>c.s===set[0].s)?set.every(c=>c.r>=3):set.every(c=>c.r>=4))))){s=130+pts;ruleSet=set;}
+      // сильное комбо (от 3 карт: одна масть от девятки, один номинал от валета) — сначала его, туз партнёра остаётся на конец.
+      // Пару десяток так не ходим: у партнёра может быть всего один старший козырь, а две карты соперник перебьёт двумя средними козырями
     else if(mateTop&&set.length===1&&!isTrump(set[0])&&set[0].r>=4){s=95+PTS[set[0].r]*2+set[0].r;ruleSet=set;} // под козырь партнёра — самую ценную
     else if(spin&&set.length===1&&!isTrump(set[0])&&!(G._nohi&&G._nohi[p])){const c=set[0];s=200+PTS[c.r]*2+c.r;ruleSet=set;} // крутим самой дорогой некозырной картой: соперникам придётся бить дорогим, а мы заберём всё козырем
     else if(sure)s=pts>0?100+pts*2+set.length:25+set.length;
@@ -1127,7 +1129,14 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
     const unseenTr=[...Array(9).keys()].filter(r=>{const id=G.trumpCard.s+r;return !G.seen.has(id)&&!hand.some(c=>c.id===id)&&!top.cards.some(c=>c.id===id);}).length;
     const multiSafe=N>=2&&(top.cards.some(c=>isSure(c,p))||(top.cards.every(c=>!isTrump(c))&&unseenTr<N&&top.cards.every(c=>c.r>=7))||(N>=3&&top.cards.every(c=>isTrump(c)||c.r>=6)));
     const safe=!sigTheirs&&(tr(p)==='feeder'&&top.cards.every(c=>isTrump(c)||c.r>=7)||(rest.length===0&&G.teamOf[t.leader]===G.teamOf[p])||top.cards.every(c=>isSure(c,p))||(!(G._nofeed&&G._nofeed[p])&&multiSafe));
-    return {cards:safe?feed(hand,N):lowest(hand,N),down:true};
+    const V4=!(G._v4&&G._v4[p]);
+    if(safe)return {cards:feed(hand,N),down:true};
+    if(V4&&rest.length&&!isFolded(p)){ // взятку партнёра ещё могут перебить: усиливаем его тем, что не перебить
+      const sure=beatingSets(hand,top.cards).filter(st=>st.every(c=>isSure(c,p)));if(sure.length)return {cards:cheapest(sure),down:false};}
+    if(V4&&rest.length){ // 50/50: кормим осторожно — пустые карты и одна «картинка» (валет/дама/король), без тузов и десяток
+      const low=lowest(hand,N),pic=hand.filter(c=>!isTrump(c)&&PTS[c.r]>0&&PTS[c.r]<=4&&!low.includes(c)).sort((a,b)=>PTS[b.r]-PTS[a.r])[0];
+      if(pic&&low.length){const k=low.reduce((bi,c,i)=>feedKey(c)<feedKey(low[bi])?i:bi,0);const out=[...low];out[k]=pic;return {cards:out,down:true};}}
+    return {cards:lowest(hand,N),down:true};
   }
   const sets=beatingSets(hand,top.cards);
   if(!sets.length)return {cards:lowest(hand,N),down:true};
@@ -1155,6 +1164,9 @@ function aiRespondRaw(p){const t=G.trick,top=t.top,N=t.N,hand=G.hands[p],val=tab
         if(final)(t.savers||(t.savers=[])).includes(p)||t.savers.push(p);}}
     return {cards:lowest(hand,N),down:true};}
   const restOpp=t.actors.slice(t.idx+1).some(a=>G.teamOf[a]!==G.teamOf[p])||G.teamOf[t.leader]!==G.teamOf[p];
+  // после нас ещё ходит соперник: бить некозырным тузом/десяткой (её перебьют козырем) ради мелкой взятки — подарок ему
+  if(!(G._v4&&G._v4[p])&&G.deck.length>0&&hand.length>=3&&t.actors.slice(t.idx+1).some(a=>G.teamOf[a]!==G.teamOf[p])&&!trumpUse&&!best.every(c=>isSure(c,p))&&best.some(c=>PTS[c.r]>=10)&&val<15)
+    return {cards:lowest(hand,N),down:true};
 
 
   const risky=tr(p)!=='aggressive'&&(lvl(p)!=='hard'||tr(p)==='cautious')&&!best.every(c=>isSure(c,p))&&sumPts(best)>=10&&val<3&&restOpp;
@@ -1235,11 +1247,19 @@ function hardAct(p){
     const ch=mcChoose(p,c,s=>doLead(p,s.map(x=>G.hands[p].find(y=>y.id===x.id)),false));doLead(p,ch,G.phase==='lead'&&ch.length===1&&canSignal(p,ch[0]));return;}
   if(G.phase==='respond'){const t=G.trick,hand=G.hands[p],N=t.N;
     if(aceFight(p)&&!isFolded(p)&&beatingSets(hand,t.top.cards).length){const h=aiRespondRaw(p);if(!h.down){doRespond(p,h.cards,h.down);return;}}
+    // взятку держит партнёр, после нас ходит соперник: если можем усилить картами, старше которых нет, — усиливаем всегда (при любом числе карт)
+    if(G.teamOf[t.top.p]===G.teamOf[p]&&!isFolded(p)&&!(G._v4&&G._v4[p])&&(t.actors||[]).slice((t.idx||0)+1).some(q=>G.teamOf[q]!==G.teamOf[p])){
+      const h=aiRespondRaw(p);if(!h.down){doRespond(p,h.cards,false);return;}}
     {const sp=G.teamOf[t.leader]===G.teamOf[p]?t.signal:t.sigObs;if(!chain()&&sp>=0&&sp!==p&&t.circle===1){const h=aiRespondChoice(p);doRespond(p,h.cards,h.down);return;}}
     const c=[{cards:lowest(hand,N),down:true}];
     if(G.teamOf[t.top.p]===G.teamOf[p])c.push({cards:feed(hand,N),down:true});
     if(!isFolded(p)){let sets=beatingSets(hand,t.top.cards).sort((a,b)=>setCost(a)-setCost(b));
-      if(G.teamOf[t.top.p]===G.teamOf[p]&&!(G._oldv&&G._oldv[p])&&!(G._oD&&G._oD[p]))sets=sets.filter(st=>st.every(c=>isSure(c,p))); // партнёра перебивать «чуть старшими» козырями бессмысленно
+      if(G.teamOf[t.top.p]===G.teamOf[p]&&!(G._oldv&&G._oldv[p])&&!(G._oD&&G._oD[p])){ // партнёра перебивать «чуть старшими» козырями бессмысленно
+        const after=(t.actors||[]).slice((t.idx||0)+1).some(q=>G.teamOf[q]!==G.teamOf[p]);
+        const mateSafe=t.top.cards.every(c=>isSure(c,p))&&!(G._v4&&G._v4[p]); // у соперников нет ничего старше — партнёра не перебиваем, кормим
+        sets=(after&&!mateSafe)||(G._v3&&G._v3[p])?sets.filter(st=>st.every(c=>isSure(c,p))):[];} // после нас соперников нет — взятка и так наша
+      else if(!(G._v4&&G._v4[p])&&G.deck.length>0&&hand.length>=3&&(t.actors||[]).slice((t.idx||0)+1).some(q=>G.teamOf[q]!==G.teamOf[p])&&tableVal()<15){
+        const ok=sets.filter(st=>st.some(isTrump)||st.every(c=>isSure(c,p))||!st.some(c=>PTS[c.r]>=10));sets=ok;} // некозырным тузом/десяткой «под козырь» не бьём
       uniqSets(sets).slice(0,4).forEach(s=>c.push({cards:s,down:false}));}
     const h=aiRespondRaw(p);if(!(isFolded(p)&&!h.down))c.push(h);
     const ch=mcChoose(p,c,a=>doRespond(p,a.cards,a.down));doRespond(p,ch.cards,ch.down);return;}
@@ -1261,7 +1281,7 @@ function actAI(p){
   else if(G.phase==='respond'){const r=aiRespondChoice(p);doRespond(p,r.cards,r.down);}
   else if(G.phase==='strengthen'){const s=aiStrengthenChoice(p);s?doStrengthen(s):doDecline();}
 }
-if(typeof module!=='undefined')module.exports={MC,shuffle,secureInt,get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners,canSignal,isTrump,isSure};
+if(typeof module!=='undefined')module.exports={MC,doRespond,shuffle,secureInt,get G(){return G;},tr,aiLeadChoice,lvl,chain,publicCoverable,canStrengthen,isFolded,doLead,aiRespondChoice,startSuper,dealMult,endDeal,newMatch,nextDeal,actAI,collectTrick,sumPts,matchWinners,canSignal,isTrump,isSure};
 
 </script>
 <script>
@@ -2348,7 +2368,7 @@ function showStart(inGame){NAV=[];scr('start',()=>showStart(inGame));
   if(NET.role!=='local'&&G){openModal(`<h2>Меню</h2><p>${SPEC()?'Вы наблюдаете за онлайн-столом.':'Вы за онлайн-столом.'}</p>${SPEC()&&N_free()?'<div class="col"><button class="btn" data-a="net-sitmenu">Сесть за стол вместо бота</button></div>':''}<div class="col"><button class="btn cont" data-a="close">Вернуться к игре</button><button class="btn alt" data-a="net-nickedit">Изменить никнейм</button><button class="btn alt" data-a="settings">Настройки</button><button class="btn alt" data-a="rules">Правила</button><button class="btn alt" data-a="net-log">Журнал стола</button><button class="btn alt" data-a="net-quit">Выйти в главное меню</button></div>`);return;}
   const sv=!G&&loadSave();
   const cur=inGame&&G&&series?`<button class="btn cont" data-a="close">Продолжить · ${MODE_NAME[series.mode]}, ${scoreText()}</button>`:sv&&sv.series?`<button class="btn cont" data-a="resume">Продолжить сохранённую партию · ${MODE_NAME[sv.series.mode]}, матч ${sv.series.wins.join(':')}</button>`:'';
-  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.15</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
+  openModal(`<div class="cover" role="img" aria-label="GOAT — Козёл"><span class="gver">v1.6.18</span><div class="cover-t"><h1>GOAT</h1><span>Козёл</span></div></div><p class="cover-sub">Партия до 24 штрафов · матч до 3 побед</p>
   ${cur}${inGame&&G&&series?'<button class="btn alt" data-a="quit">Выйти в главное меню</button>':''}
   ${!G&&NET.avail&&NET.savedRoom&&NET.savedRoom()?`<button class="btn friends" data-a="net-rejoin">Вернуться за стол ${esc(NET.savedRoom())}</button>`:''}
   <div class="choice-col">
